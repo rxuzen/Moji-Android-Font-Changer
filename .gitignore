@@ -1,0 +1,23 @@
+# Build outputs & packaged artifacts
+dist/
+*.zip
+
+# Rust / Cargo
+engine/target/
+engine/module/bin/
+engine/module/lib/
+
+# C / NDK
+loader/build/
+*.o
+*.so
+*.sha256sum
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.iml
+__pycache__/
+*.pyc

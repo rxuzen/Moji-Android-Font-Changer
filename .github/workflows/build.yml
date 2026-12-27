@@ -1,0 +1,79 @@
+name: Build Moji Android Font Changer
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-module:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Set up Android NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r27c
+
+      - name: Run engine Rust tests & clippy
+        working-directory: engine
+        run: |
+          cargo test
+          cargo clippy --all-targets -- -D warnings
+
+      - name: Run loader C11 host unit tests
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -Iloader/src loader/tests/test_companion_logic.c -o /tmp/test_companion_logic
+          /tmp/test_companion_logic
+
+      - name: Cross-compile engine release binaries
+        working-directory: engine
+        env:
+          NDK_BIN: ${{ steps.setup-ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin
+        run: |
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android29-clang"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK_BIN/armv7a-linux-androideabi29-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$NDK_BIN/x86_64-linux-android29-clang"
+          cargo build --release --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
+          mkdir -p module/bin/arm64-v8a module/bin/armeabi-v7a module/bin/x86_64
+          cp target/aarch64-linux-android/release/font-engine module/bin/arm64-v8a/font-engine
+          cp target/armv7-linux-androideabi/release/font-engine module/bin/armeabi-v7a/font-engine
+          cp target/x86_64-linux-android/release/font-engine module/bin/x86_64/font-engine
+
+      - name: Build & stealth-verify loader (pure C11 Zygisk)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: python3 loader/build.py --out-dir engine/module/lib
+
+      - name: Validate & package unified Moji module ZIP
+        run: |
+          for f in engine/module/*.sh; do sh -n "$f"; done
+          mkdir -p dist
+          MOD_VER=$(sed -n 's/^version=//p' engine/module/module.prop | head -n 1)
+          python3 scripts/package_module.py engine/module --out "dist/Moji-${MOD_VER}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moji-module
+          path: dist/*.zip
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Moji Android Font Changer ${{ github.ref_name }}
+          files: dist/*.zip
+          generate_release_notes: true

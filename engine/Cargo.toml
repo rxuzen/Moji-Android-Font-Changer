@@ -1,0 +1,28 @@
+[package]
+name = "font-engine"
+version = "1.0.0"
+edition = "2021"
+authors = ["rxuzen"]
+description = "Modern pure-Rust Android font engine supporting AOSP/Pixel M3E and OneUI 6/7/8."
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "font-engine"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+quick-xml = "0.37"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+ttf-parser = "0.25"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
