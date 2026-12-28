@@ -5,4 +5,4 @@ versionCode=10006
 author=rxuzen
 banner=banner.png
 updateJson=https://raw.githubusercontent.com/rxuzen/Moji-Android-Font-Changer/main/update.json
-description=All-in-one Android font changer with Zygisk font preloader and offline M3E WebUI for Pixel, AOSP, and One UI across Magisk, KernelSU, and APatch.
+description=Android font changer with zygisk font preloader for Pixel, AOSP, and OneUI across Magisk, KernelSU, and APatch.
