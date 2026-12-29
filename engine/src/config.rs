@@ -56,6 +56,7 @@ impl FontSlot {
 pub struct FamilyConfig {
     pub enabled: bool,
     pub source: Option<String>,
+    pub prefer_static: bool,
     pub variable_upright: Option<String>,
     pub variable_italic: Option<String>,
     /// Weight/style keys like "400", "700", "400i", "700i".

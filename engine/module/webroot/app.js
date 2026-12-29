@@ -5,33 +5,52 @@
   const STATE_DIR = '/data/adb/font_engine';
   const CONFIG_PATH = STATE_DIR + '/config.toml';
   const LOADER_CONF = STATE_DIR + '/loader.conf';
+  const MOD_FONTS_DIR = '/data/adb/modules/font_engine/system/fonts';
   const MOJI_ROOT = '/sdcard/Moji';
   const MOJI_BACKUP = MOJI_ROOT + '/Backup';
+  const SEP = ' \u25AA ';
 
-  const SLOTS = {
-    sans: { key: 'sans', toml: 'sans_serif', label: 'Sans', defaultDir: MOJI_ROOT + '/Sans' },
-    serif: { key: 'serif', toml: 'serif', label: 'Serif', defaultDir: MOJI_ROOT + '/Serif' },
-    mono: { key: 'mono', toml: 'monospace', label: 'Mono', defaultDir: MOJI_ROOT + '/Mono' }
+  const ROLES = {
+    sans: { key: 'sans', toml: 'sans_serif', enumName: 'sans_serif', label: 'Sans', defaultDir: MOJI_ROOT + '/Sans', staticDir: MOJI_ROOT + '/Sans/Static' },
+    serif: { key: 'serif', toml: 'serif', enumName: 'serif', label: 'Serif', defaultDir: MOJI_ROOT + '/Serif', staticDir: MOJI_ROOT + '/Serif/Static' },
+    mono: { key: 'mono', toml: 'monospace', enumName: 'monospace', label: 'Mono', defaultDir: MOJI_ROOT + '/Mono', staticDir: MOJI_ROOT + '/Mono/Static' }
   };
 
   const el = (id) => document.getElementById(id);
 
+  const inspectCache = new Map();
+
   const state = {
     romFamily: 'generic_aosp',
-    oneUiVersion: null,
     isOneUi: false,
+    rootManager: 'Root',
+    metamoduleName: '',
+    metamoduleOk: true,
     watchdogTripped: false,
     watchdogReason: '',
     watchdogEnabled: true,
     gmsEnabled: false,
     loaderEnabled: true,
-    slots: {
-      sans: { path: SLOTS.sans.defaultDir, hasFonts: false, statusText: 'Scanning...' },
-      serif: { path: SLOTS.serif.defaultDir, hasFonts: false, statusText: 'Scanning...' },
-      mono: { path: SLOTS.mono.defaultDir, hasFonts: false, statusText: 'Scanning...' }
+    skipDenyList: true,
+    loaderExtraLines: [],
+    appliedPendingReboot: false,
+    appliedCount: 0,
+    fonts: {
+      sans: { path: ROLES.sans.defaultDir, preferStatic: false, hasFonts: false, badge: 'Stock', sub: 'Stock system font', active: false },
+      serif: { path: ROLES.serif.defaultDir, preferStatic: false, hasFonts: false, badge: 'Stock', sub: 'Stock system font', active: false },
+      mono: { path: ROLES.mono.defaultDir, preferStatic: false, hasFonts: false, badge: 'Stock', sub: 'Stock system font', active: false }
     },
-    explorerTarget: 'sans',
-    explorerDir: SLOTS.sans.defaultDir,
+    picker: {
+      role: 'sans',
+      dir: ROLES.sans.defaultDir,
+      query: '',
+      dirs: [],
+      files: [],
+      expandedZip: null,
+      selectedPath: null,
+      selectedPreferStatic: false,
+      selectedLabel: ''
+    },
     weight: 400,
     smartOneUiMode: true,
     replaceSecNum: false,
@@ -102,10 +121,17 @@
     return 'AOSP';
   }
 
+  function formatRootLabel(rm) {
+    if (rm === 'kernel_su') return 'KernelSU';
+    if (rm === 'a_patch' || rm === 'apatch') return 'APatch';
+    if (rm === 'magisk') return 'Magisk';
+    return '';
+  }
+
   function formatBytes(bytes) {
     const n = Number(bytes) || 0;
     if (n < 1024) return n + ' B';
-    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
     return (n / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
@@ -122,8 +148,9 @@
     return idx <= 0 ? '/sdcard' : clean.slice(0, idx);
   }
 
-  function isFontFileName(p) {
-    return /\.(zip|ttf|otf|ttc)$/i.test(p || '');
+  function isStaticPath(p) {
+    const lower = String(p || '').replace(/\\/g, '/').toLowerCase();
+    return lower.endsWith('/static') || lower.endsWith('/static/');
   }
 
   function parseFamilySection(raw, tomlName) {
@@ -133,9 +160,11 @@
     const body = m[1];
     const enM = body.match(/^\s*enabled\s*=\s*(true|false)/m);
     const srcM = body.match(/^\s*source\s*=\s*"([^"]*)"/m);
+    const stM = body.match(/^\s*prefer_static\s*=\s*(true|false)/m);
     return {
       enabled: enM ? enM[1] === 'true' : true,
-      source: srcM ? srcM[1].trim() : ''
+      source: srcM ? srcM[1].trim() : '',
+      preferStatic: stM ? stM[1] === 'true' : false
     };
   }
 
@@ -155,9 +184,7 @@
 
     const wght = numMatch('wght');
     if (wght !== null && !Number.isNaN(wght)) {
-      if (wght >= 600) state.weight = 700;
-      else if (wght >= 450) state.weight = 500;
-      else state.weight = 400;
+      state.weight = wght >= 450 ? 500 : 400;
     } else if (boolMatch('bold_text') === true) {
       state.weight = 500;
     } else {
@@ -178,13 +205,15 @@
     const clock = boolMatch('replace_lockscreen_clock');
     if (clock !== null) state.replaceLockscreenClock = clock;
 
-    Object.values(SLOTS).forEach((slotDef) => {
-      const parsed = parseFamilySection(raw, slotDef.toml);
+    Object.values(ROLES).forEach((roleDef) => {
+      const parsed = parseFamilySection(raw, roleDef.toml);
       if (parsed) {
         if (!parsed.enabled) {
-          state.slots[slotDef.key].path = '';
+          state.fonts[roleDef.key].path = '';
+          state.fonts[roleDef.key].preferStatic = false;
         } else if (parsed.source) {
-          state.slots[slotDef.key].path = parsed.source;
+          state.fonts[roleDef.key].path = parsed.source;
+          state.fonts[roleDef.key].preferStatic = parsed.preferStatic || isStaticPath(parsed.source);
         }
       }
     });
@@ -222,13 +251,14 @@
       ''
     );
 
-    Object.values(SLOTS).forEach((slotDef) => {
-      const slot = state.slots[slotDef.key];
-      const active = Boolean(slot.path && slot.hasFonts);
-      lines.push('[families.' + slotDef.toml + ']');
+    Object.values(ROLES).forEach((roleDef) => {
+      const f = state.fonts[roleDef.key];
+      const active = Boolean(f.path && f.hasFonts);
+      lines.push('[families.' + roleDef.toml + ']');
       lines.push('enabled = ' + (active ? 'true' : 'false'));
       if (active) {
-        lines.push('source = "' + slot.path.replace(/"/g, '\\"') + '"');
+        lines.push('source = "' + f.path.replace(/"/g, '\\"') + '"');
+        lines.push('prefer_static = ' + (f.preferStatic || isStaticPath(f.path) ? 'true' : 'false'));
       }
       lines.push('');
     });
@@ -238,17 +268,35 @@
 
   function parseLoaderConf(raw) {
     state.loaderEnabled = true;
+    state.skipDenyList = true;
+    const extras = [];
     raw.split(/\r?\n/).forEach((line) => {
       const t = line.trim();
+      if (!t) return;
       if (t.startsWith('enabled=')) {
         const v = t.slice(8).trim();
         state.loaderEnabled = v !== '0' && v !== 'false';
+      } else if (t.startsWith('skip_denylist=')) {
+        const v = t.slice(14).trim();
+        state.skipDenyList = v !== '0' && v !== 'false';
+      } else if (!t.startsWith('#')) {
+        extras.push(t);
       }
     });
+    state.loaderExtraLines = extras;
   }
 
   async function writeLoaderConf() {
-    const payload = 'enabled=' + (state.loaderEnabled ? '1' : '0') + '\nmode=all\n';
+    const lines = [
+      'enabled=' + (state.loaderEnabled ? '1' : '0'),
+      'skip_denylist=' + (state.skipDenyList ? '1' : '0')
+    ];
+    if (state.loaderExtraLines.some((l) => l.startsWith('mode='))) {
+      lines.push(...state.loaderExtraLines);
+    } else {
+      lines.push('mode=all', ...state.loaderExtraLines);
+    }
+    const payload = lines.join('\n') + '\n';
     const cmd = 'mkdir -p ' + STATE_DIR + ' && chmod 0700 ' + STATE_DIR +
       ' && printf %s ' + shQuote(payload) + ' > ' + LOADER_CONF +
       ' && chmod 0600 ' + LOADER_CONF;
@@ -258,200 +306,259 @@
   async function ensureMojiFolders() {
     await execRoot(
       'mkdir -p ' +
-      shQuote(SLOTS.sans.defaultDir) + ' ' +
-      shQuote(SLOTS.serif.defaultDir) + ' ' +
-      shQuote(SLOTS.mono.defaultDir) + ' ' +
+      shQuote(ROLES.sans.staticDir) + ' ' +
+      shQuote(ROLES.serif.staticDir) + ' ' +
+      shQuote(ROLES.mono.staticDir) + ' ' +
       shQuote(MOJI_BACKUP) + ' 2>/dev/null || true'
     );
   }
 
-  async function scanSlot(slotKey) {
-    const slot = state.slots[slotKey];
-    const path = (slot.path || '').trim();
-    if (!path) {
-      slot.hasFonts = false;
-      slot.statusText = 'Stock';
-      return;
+  async function inspectPath(path) {
+    if (!path) return null;
+    if (inspectCache.has(path)) return inspectCache.get(path);
+    const res = await execRoot(BIN + ' --json inspect ' + shQuote(path) + ' 2>/dev/null');
+    if (res.errno !== 0) return null;
+    const data = extractJson(res.stdout);
+    if (data && Array.isArray(data.fonts)) {
+      inspectCache.set(path, data.fonts);
+      return data.fonts;
     }
-    const cmd = 'p=' + shQuote(path) +
-      '; if [ -f "$p" ]; then echo FILE; elif [ -d "$p" ]; then ' +
-      'find "$p" -maxdepth 2 -type f \\( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.ttc" -o -iname "*.zip" \\) 2>/dev/null | wc -l; ' +
-      'else echo MISSING; fi';
-    const res = await execRoot(cmd);
-    if (res.errno === 127) {
-      slot.hasFonts = false;
-      slot.statusText = 'Stock';
-      return;
-    }
-    const out = res.stdout.trim();
-    if (out === 'FILE') {
-      slot.hasFonts = true;
-      slot.statusText = 'Selected';
-    } else if (out === 'MISSING') {
-      slot.hasFonts = false;
-      slot.statusText = 'Stock';
-    } else {
-      const n = parseInt(out, 10) || 0;
-      slot.hasFonts = n > 0;
-      slot.statusText = n === 0 ? 'Stock' : (n === 1 ? '1 file' : n + ' files');
-    }
+    return null;
   }
 
-  async function scanAllSlots() {
-    await Promise.all([scanSlot('sans'), scanSlot('serif'), scanSlot('mono')]);
+  function isDecorativeName(name) {
+    const low = String(name || '').toLowerCase();
+    return ['pixel', 'dot', 'grid', 'line', 'triangle', 'circle', 'square', 'heart', 'emoji']
+      .some((t) => low.includes(t));
+  }
+
+  function summarizeForRole(fonts, roleKey) {
+    if (!fonts || fonts.length === 0) return null;
+    const roleEnum = ROLES[roleKey].enumName;
+    const exact = fonts.filter((f) => f.recommended_slot === roleEnum);
+    const pool = exact.length > 0 ? exact : fonts;
+
+    const vfs = pool.filter((f) => f.is_variable);
+    const statics = pool.filter((f) => !f.is_variable);
+
+    let vfOption = null;
+    if (vfs.length > 0) {
+      const uprights = vfs.filter((f) => !f.is_italic);
+      const candidates = uprights.length > 0 ? uprights : vfs;
+      candidates.sort((a, b) => {
+        const aw = (a.axes || []).some((x) => x.tag === 'wght') ? 0 : 1;
+        const bw = (b.axes || []).some((x) => x.tag === 'wght') ? 0 : 1;
+        if (aw !== bw) return aw - bw;
+        const ad = isDecorativeName(a.family_name) ? 1 : 0;
+        const bd = isDecorativeName(b.family_name) ? 1 : 0;
+        if (ad !== bd) return ad - bd;
+        return a.family_name.length - b.family_name.length;
+      });
+      const up = candidates[0];
+      const hasIt = vfs.some(
+        (f) => f.is_italic && f.family_name.toLowerCase() === up.family_name.toLowerCase()
+      );
+      const axes = (up.axes || []).filter((x) => x.tag !== 'ital');
+      const axisText = axes.length > 0
+        ? axes.slice(0, 2).map((x) => x.tag + ' ' + Math.round(x.min) + '-' + Math.round(x.max)).join(SEP)
+        : 'Variable';
+      const detailParts = [up.family_name, axisText];
+      if (hasIt) detailParts.push('+ Italic');
+      vfOption = {
+        family: up.family_name,
+        badge: 'VF',
+        detail: detailParts.join(SEP)
+      };
+    }
+
+    let staticOption = null;
+    if (statics.length > 0) {
+      const counts = new Map();
+      statics.forEach((f) => {
+        const k = f.family_name;
+        counts.set(k, (counts.get(k) || 0) + 1);
+      });
+      const bestFam = Array.from(counts.entries()).sort((a, b) => {
+        const ad = isDecorativeName(a[0]) ? 1 : 0;
+        const bd = isDecorativeName(b[0]) ? 1 : 0;
+        if (ad !== bd) return ad - bd;
+        return b[1] - a[1];
+      })[0][0];
+      const famFaces = statics.filter((f) => f.family_name === bestFam);
+      const uniqueKeys = new Set(
+        famFaces.map((f) => Math.round(f.weight_class / 100) * 100 + (f.is_italic ? 'i' : 'n'))
+      );
+      const hasIt = famFaces.some((f) => f.is_italic);
+      const ext = famFaces.some((f) => String(f.source_name || '').toLowerCase().endsWith('.ttf')) ? 'TTF' : 'OTF';
+      const countText = uniqueKeys.size === 1
+        ? (famFaces[0].weight_class + ' ' + (famFaces[0].is_italic ? 'Italic' : 'Regular'))
+        : (uniqueKeys.size + ' ' + ext + ' weights' + (hasIt ? SEP + 'Upright + Italic' : ''));
+      staticOption = {
+        family: bestFam,
+        badge: 'Static',
+        detail: famFaces.length === 1 ? (bestFam + SEP + countText) : countText,
+        shortDetail: bestFam + SEP + countText
+      };
+    }
+
+    const roleSet = new Set();
+    fonts.forEach((f) => {
+      if (f.recommended_slot === 'sans_serif') roleSet.add('Sans');
+      else if (f.recommended_slot === 'serif') roleSet.add('Serif');
+      else if (f.recommended_slot === 'monospace') roleSet.add('Mono');
+    });
+
+    return { vfOption, staticOption, roles: Array.from(roleSet) };
+  }
+
+  async function inspectAppliedFallback(roleKey) {
+    const prefix = 'Moji_' + ROLES[roleKey].enumName + '_';
+    const cmd = 'for f in ' + shQuote(MOD_FONTS_DIR) + '/' + prefix + '*.ttf ' +
+      shQuote(MOD_FONTS_DIR) + '/' + prefix + '*.otf ' +
+      shQuote(MOD_FONTS_DIR) + '/' + prefix + '*.ttc; do ' +
+      '[ -f "$f" ] && printf "%s\\n" "$f"; done';
+    const res = await execRoot(cmd);
+    const paths = res.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (paths.length === 0) return null;
+    const args = paths.map(shQuote).join(' ');
+    const ins = await execRoot(BIN + ' --json inspect ' + args + ' 2>/dev/null');
+    if (ins.errno !== 0) return null;
+    const data = extractJson(ins.stdout);
+    if (data && Array.isArray(data.fonts) && data.fonts.length > 0) {
+      return { fonts: data.fonts, isStatic: !paths.some((p) => /_VF\./i.test(p)) };
+    }
+    return null;
+  }
+
+  async function scanRole(roleKey) {
+    const f = state.fonts[roleKey];
+    const path = (f.path || '').trim();
+    if (!path) {
+      const applied = await inspectAppliedFallback(roleKey);
+      if (applied) {
+        const info = summarizeForRole(applied.fonts, roleKey);
+        const chosen = (applied.isStatic && info.staticOption) ? info.staticOption : (info.vfOption || info.staticOption);
+        if (chosen) {
+          f.hasFonts = true;
+          f.active = true;
+          f.badge = chosen.badge;
+          f.sub = (chosen.shortDetail || chosen.detail) + SEP + 'Applied';
+          return;
+        }
+      }
+      f.hasFonts = false;
+      f.active = false;
+      f.badge = 'Stock';
+      f.sub = 'Stock system font';
+      return;
+    }
+
+    const fonts = await inspectPath(path);
+    if (!fonts || fonts.length === 0) {
+      const applied = await inspectAppliedFallback(roleKey);
+      if (applied) {
+        const info = summarizeForRole(applied.fonts, roleKey);
+        const chosen = (applied.isStatic && info.staticOption) ? info.staticOption : (info.vfOption || info.staticOption);
+        if (chosen) {
+          f.hasFonts = true;
+          f.active = true;
+          f.badge = chosen.badge;
+          f.sub = (chosen.shortDetail || chosen.detail) + SEP + 'Applied';
+          return;
+        }
+      }
+      f.hasFonts = false;
+      f.active = false;
+      f.badge = 'Stock';
+      f.sub = 'Stock system font';
+      return;
+    }
+
+    const info = summarizeForRole(fonts, roleKey);
+    const wantStatic = f.preferStatic || isStaticPath(path);
+    const chosen = (wantStatic && info.staticOption) ? info.staticOption : (info.vfOption || info.staticOption);
+    if (!chosen) {
+      f.hasFonts = false;
+      f.active = false;
+      f.badge = 'Stock';
+      f.sub = 'Stock system font';
+      return;
+    }
+    f.hasFonts = true;
+    f.active = true;
+    f.badge = chosen.badge;
+    f.sub = chosen.shortDetail || chosen.detail;
+  }
+
+  async function scanAllRoles() {
+    await Promise.all([scanRole('sans'), scanRole('serif'), scanRole('mono')]);
     render();
   }
 
-  async function openExplorer(target, startDir) {
-    state.explorerTarget = target;
-    const isBackup = target === 'backup';
-    el('explorerTitle').textContent = isBackup
-      ? 'Restore Backup'
-      : 'Pick ' + SLOTS[target].label + ' Font';
-    el('useCurrentDirBtn').classList.toggle('hidden', isBackup);
-    const dir = startDir || (isBackup ? MOJI_BACKUP : SLOTS[target].defaultDir);
-    el('explorerModal').classList.remove('hidden');
-    await loadExplorerDir(dir);
-  }
+  function renderStatusPill() {
+    const pill = el('statusPill');
+    const st = el('statusState');
+    const det = el('statusDetail');
+    const cnt = el('statusCount');
+    const clr = el('clearWatchdogBtn');
 
-  function closeExplorer() {
-    el('explorerModal').classList.add('hidden');
-  }
+    pill.classList.remove('warn');
+    cnt.classList.add('hidden');
+    clr.classList.add('hidden');
 
-  async function loadExplorerDir(dirPath) {
-    state.explorerDir = dirPath;
-    el('explorerPath').textContent = dirPath;
-    el('explorerUpBtn').disabled = dirPath === '/sdcard' || dirPath === '/';
-
-    el('explorerRoots').querySelectorAll('.chip').forEach((chip) => {
-      chip.classList.toggle('active', chip.dataset.root === dirPath);
-    });
-
-    const listEl = el('explorerList');
-    listEl.innerHTML = '<div class="explorer-empty">Loading...</div>';
-
-    const cmd = 'd=' + shQuote(dirPath) + '; ' +
-      'if [ ! -d "$d" ]; then exit 0; fi; ' +
-      'for f in "$d"/*; do ' +
-      '  [ -e "$f" ] || continue; ' +
-      '  name="${f##*/}"; ' +
-      '  if [ -d "$f" ]; then printf "D|%s|0\\n" "$name"; ' +
-      '  elif [ -f "$f" ]; then ' +
-      '    case "$name" in ' +
-      '      *.ttf|*.TTF|*.otf|*.OTF|*.ttc|*.TTC|*.zip|*.ZIP|*.toml|*.TOML) ' +
-      '        sz=$(stat -c %s "$f" 2>/dev/null || wc -c < "$f" 2>/dev/null || echo 0); ' +
-      '        printf "F|%s|%s\\n" "$name" "$sz"; ' +
-      '        ;; ' +
-      '    esac; ' +
-      '  fi; ' +
-      'done';
-
-    const res = await execRoot(cmd);
-    const dirs = [];
-    const files = [];
-    res.stdout.split(/\r?\n/).forEach((line) => {
-      if (!line.trim()) return;
-      const parts = line.split('|');
-      if (parts.length < 3) return;
-      const type = parts[0];
-      const name = parts[1];
-      const size = parseInt(parts[2], 10) || 0;
-      if (type === 'D') dirs.push({ name });
-      else files.push({ name, size });
-    });
-
-    dirs.sort((a, b) => a.name.localeCompare(b.name));
-    files.sort((a, b) => a.name.localeCompare(b.name));
-
-    listEl.innerHTML = '';
-    if (dirs.length === 0 && files.length === 0) {
-      const hint = dirPath === MOJI_BACKUP
-        ? 'No saved backups yet. Tap Save Backup on the main screen.'
-        : 'Drop .zip, .ttf, .otf, or .ttc font files into ' + dirPath + '.';
-      listEl.innerHTML = '<div class="explorer-empty">' + hint + '</div>';
+    if (state.watchdogTripped) {
+      pill.classList.add('warn');
+      st.textContent = 'Watchdog tripped';
+      det.textContent = state.watchdogReason ? (SEP + state.watchdogReason) : (SEP + 'Module disabled');
+      clr.classList.remove('hidden');
       return;
     }
 
-    dirs.forEach((d) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'explorer-item';
-      btn.innerHTML =
-        '<span class="ext-pill dir">DIR</span>' +
-        '<div class="row-copy"><div class="row-title"></div><div class="row-sub">Folder</div></div>' +
-        '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chev"><path d="m9 18 6-6-6-6"/></svg>';
-      btn.querySelector('.row-title').textContent = d.name;
-      btn.addEventListener('click', () => {
-        loadExplorerDir(dirPath.replace(/\/+$/, '') + '/' + d.name);
-      });
-      listEl.appendChild(btn);
-    });
+    if (!state.metamoduleOk) {
+      pill.classList.add('warn');
+      st.textContent = 'Action needed';
+      det.textContent = SEP + 'Install a mount metamodule';
+      return;
+    }
 
-    files.forEach((f) => {
-      const dot = f.name.lastIndexOf('.');
-      const ext = dot >= 0 ? f.name.slice(dot + 1).toUpperCase() : 'FILE';
-      const fullPath = dirPath.replace(/\/+$/, '') + '/' + f.name;
-      const isBackupToml = ext === 'TOML';
+    const activeCount = Object.values(state.fonts).filter((f) => f.hasFonts).length;
+    if (state.appliedPendingReboot) {
+      st.textContent = 'Applied';
+      det.textContent = SEP + 'Reboot to finish';
+      cnt.textContent = state.appliedCount + (state.appliedCount === 1 ? ' font' : ' fonts');
+      cnt.classList.remove('hidden');
+      return;
+    }
 
-      if (state.explorerTarget === 'backup' && !isBackupToml) return;
-      if (state.explorerTarget !== 'backup' && isBackupToml) return;
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'explorer-item';
-      btn.innerHTML =
-        '<span class="ext-pill"></span>' +
-        '<div class="row-copy"><div class="row-title"></div><div class="row-sub"></div></div>';
-      btn.querySelector('.ext-pill').textContent = ext;
-      btn.querySelector('.row-title').textContent = f.name;
-      btn.querySelector('.row-sub').textContent = (isBackupToml ? 'Backup config - ' : '') + formatBytes(f.size);
-
-      btn.addEventListener('click', async () => {
-        if (isBackupToml) {
-          const readRes = await execRoot('cat ' + shQuote(fullPath) + ' 2>/dev/null');
-          if (readRes.errno === 0 && readRes.stdout.trim()) {
-            parseConfigToml(readRes.stdout);
-            closeExplorer();
-            await scanAllSlots();
-            showToast('Loaded backup ' + f.name);
-          } else {
-            showToast('Could not read backup');
-          }
-          return;
-        }
-        const target = state.explorerTarget;
-        state.slots[target].path = fullPath;
-        closeExplorer();
-        await scanSlot(target);
-        render();
-        showToast(SLOTS[target].label + ': ' + f.name);
-      });
-      listEl.appendChild(btn);
-    });
+    if (activeCount > 0) {
+      st.textContent = 'Ready';
+      det.textContent = SEP + activeCount + (activeCount === 1 ? ' family selected' : ' families selected');
+      cnt.textContent = activeCount + '/3';
+      cnt.classList.remove('hidden');
+    } else {
+      st.textContent = 'Stock';
+      det.textContent = SEP + 'Add fonts to /sdcard/Moji';
+    }
   }
 
   function render() {
-    el('statusSummary').textContent = formatRomLabel(state.romFamily);
+    const parts = [formatRomLabel(state.romFamily)];
+    const rootLabel = formatRootLabel(state.rootManager);
+    if (rootLabel) parts.push(rootLabel);
+    if (state.metamoduleName) parts.push(state.metamoduleName);
+    el('statusSummary').textContent = parts.join(SEP);
 
-    el('watchdogBanner').classList.toggle('hidden', !state.watchdogTripped);
-    if (state.watchdogReason) {
-      el('watchdogReason').textContent = state.watchdogReason;
-    }
+    renderStatusPill();
 
-    Object.values(SLOTS).forEach((slotDef) => {
-      const slot = state.slots[slotDef.key];
-      const badgeEl = el(slotDef.key + 'Badge');
-      const subEl = el(slotDef.key + 'Sub');
-      const clearEl = el(slotDef.key + 'Clear');
-      badgeEl.textContent = slot.statusText;
-      if (!slot.path) {
-        subEl.textContent = 'Stock system font';
-      } else if (isFontFileName(slot.path)) {
-        subEl.textContent = baseName(slot.path);
-      } else {
-        subEl.textContent = slot.path;
-      }
-      clearEl.classList.toggle('hidden', !slot.hasFonts);
+    Object.values(ROLES).forEach((roleDef) => {
+      const f = state.fonts[roleDef.key];
+      const badgeEl = el(roleDef.key + 'Badge');
+      badgeEl.textContent = f.badge;
+      badgeEl.classList.toggle('active', f.active);
+      el(roleDef.key + 'Sub').textContent = f.sub;
+      el(roleDef.key + 'Row').classList.toggle('has-font', f.hasFonts);
+      el(roleDef.key + 'Clear').classList.toggle('hidden', !f.hasFonts);
+      el(roleDef.key + 'Chev').classList.toggle('hidden', f.hasFonts);
     });
 
     el('weightPresets').querySelectorAll('.seg-btn').forEach((b) => {
@@ -473,10 +580,443 @@
 
     el('gmsToggle').checked = state.gmsEnabled;
     el('loaderToggle').checked = state.loaderEnabled;
+    el('skipDenyListRow').classList.toggle('hidden', !state.loaderEnabled);
+    el('skipDenyListToggle').checked = state.skipDenyList;
     el('watchdogToggle').checked = state.watchdogEnabled;
 
-    el('applyBtn').disabled = state.busy;
-    el('applyBtn').textContent = state.busy ? 'Applying...' : 'Apply Fonts';
+    const applyBtn = el('applyBtn');
+    const applyLabel = el('applyLabel');
+    const rebootBtn = el('rebootBtn');
+    applyBtn.disabled = state.busy;
+    applyLabel.textContent = state.busy ? 'Applying...' : 'Apply';
+    if (state.appliedPendingReboot) {
+      applyBtn.className = 'btn btn-tonal';
+      rebootBtn.className = 'btn btn-primary';
+    } else {
+      applyBtn.className = 'btn btn-primary';
+      rebootBtn.className = 'btn btn-tonal';
+    }
+  }
+
+  async function openPicker(roleKey) {
+    const roleDef = ROLES[roleKey];
+    const cur = state.fonts[roleKey];
+    state.picker.role = roleKey;
+    state.picker.query = '';
+    state.picker.expandedZip = null;
+    state.picker.selectedPath = cur.hasFonts ? cur.path : null;
+    state.picker.selectedPreferStatic = cur.preferStatic;
+    state.picker.selectedLabel = cur.hasFonts ? (cur.sub.split(SEP)[0] + ' (' + cur.badge + ')') : '';
+    el('pickerSearch').value = '';
+    el('pickerTitle').textContent = 'Pick ' + roleDef.label + ' Font';
+
+    const startDir = !cur.path
+      ? roleDef.defaultDir
+      : (/\.(zip|ttf|otf|ttc)$/i.test(cur.path) ? parentDir(cur.path) : cur.path);
+
+    el('pickerModal').classList.remove('hidden');
+    await loadPickerDir(startDir);
+  }
+
+  function closePicker() {
+    el('pickerModal').classList.add('hidden');
+  }
+
+  function renderPickerRoots() {
+    const roleDef = ROLES[state.picker.role];
+    const chips = [
+      { label: roleDef.label, path: roleDef.defaultDir },
+      { label: 'Static', path: roleDef.staticDir },
+      { label: 'Download', path: '/sdcard/Download' },
+      { label: 'Storage', path: '/sdcard' }
+    ];
+    const wrap = el('pickerRoots');
+    wrap.innerHTML = '';
+    chips.forEach((c) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip' + (state.picker.dir === c.path ? ' active' : '');
+      btn.textContent = c.label;
+      btn.addEventListener('click', () => loadPickerDir(c.path));
+      wrap.appendChild(btn);
+    });
+  }
+
+  function updatePickerFooter() {
+    const roleDef = ROLES[state.picker.role];
+    const p = state.picker;
+    const sum = el('pickerSummary');
+    const btn = el('pickerConfirmBtn');
+
+    if (p.selectedPath && p.selectedLabel) {
+      sum.textContent = 'Selected: ' + p.selectedLabel + SEP + roleDef.label;
+      btn.textContent = 'Use Selection';
+      btn.disabled = false;
+      return;
+    }
+
+    const fontCount = p.files.length;
+    if (fontCount > 0) {
+      const kind = isStaticPath(p.dir) ? ' static' : '';
+      sum.textContent = baseName(p.dir) + SEP + fontCount + kind + (fontCount === 1 ? ' file' : ' files');
+      btn.textContent = 'Use This Folder';
+      btn.disabled = false;
+    } else {
+      sum.textContent = 'Browse or select a font';
+      btn.textContent = 'Use This Folder';
+      btn.disabled = true;
+    }
+  }
+
+  async function loadPickerDir(dirPath) {
+    state.picker.dir = dirPath;
+    state.picker.expandedZip = null;
+    el('pickerPath').textContent = dirPath;
+    el('pickerUpBtn').disabled = dirPath === '/sdcard' || dirPath === '/';
+    renderPickerRoots();
+
+    const listEl = el('pickerList');
+    listEl.innerHTML = '<div class="picker-empty">Scanning...</div>';
+
+    const cmd = 'd=' + shQuote(dirPath) + '; ' +
+      'if [ ! -d "$d" ]; then exit 0; fi; ' +
+      'for f in "$d"/*; do ' +
+      '  [ -e "$f" ] || continue; ' +
+      '  name="${f##*/}"; ' +
+      '  if [ -d "$f" ]; then ' +
+      '    cnt=$(find "$f" -maxdepth 2 -type f \\( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.ttc" -o -iname "*.zip" \\) 2>/dev/null | wc -l); ' +
+      '    printf "D|%s|%s\\n" "$name" "$cnt"; ' +
+      '  elif [ -f "$f" ]; then ' +
+      '    case "$name" in ' +
+      '      *.ttf|*.TTF|*.otf|*.OTF|*.ttc|*.TTC|*.zip|*.ZIP) ' +
+      '        sz=$(stat -c %s "$f" 2>/dev/null || wc -c < "$f" 2>/dev/null || echo 0); ' +
+      '        printf "F|%s|%s\\n" "$name" "$sz"; ' +
+      '        ;; ' +
+      '    esac; ' +
+      '  fi; ' +
+      'done';
+
+    const res = await execRoot(cmd);
+    const dirs = [];
+    const files = [];
+    res.stdout.split(/\r?\n/).forEach((line) => {
+      if (!line.trim()) return;
+      const parts = line.split('|');
+      if (parts.length < 3) return;
+      const type = parts[0];
+      const name = parts[1];
+      const num = parseInt(parts[2], 10) || 0;
+      if (type === 'D') dirs.push({ name, count: num });
+      else files.push({ name, size: num, meta: null });
+    });
+
+    dirs.sort((a, b) => {
+      if (a.name.toLowerCase() === 'static') return -1;
+      if (b.name.toLowerCase() === 'static') return 1;
+      return a.name.localeCompare(b.name);
+    });
+    files.sort((a, b) => a.name.localeCompare(b.name));
+
+    state.picker.dirs = dirs;
+    state.picker.files = files;
+    renderPickerList();
+    updatePickerFooter();
+
+    // Auto-inspect currently active ZIP if visible in this folder.
+    const activePath = state.fonts[state.picker.role].path;
+    const matchZip = files.find(
+      (f) => f.name.toLowerCase().endsWith('.zip') && (dirPath.replace(/\/+$/, '') + '/' + f.name) === activePath
+    );
+    if (matchZip) {
+      const fullPath = dirPath.replace(/\/+$/, '') + '/' + matchZip.name;
+      const fonts = await inspectPath(fullPath);
+      if (fonts && state.picker.dir === dirPath) {
+        matchZip.meta = summarizeForRole(fonts, state.picker.role);
+        state.picker.expandedZip = fullPath;
+        renderPickerList();
+      }
+    }
+  }
+
+  function renderPickerList() {
+    const p = state.picker;
+    const roleDef = ROLES[p.role];
+    const q = p.query.trim().toLowerCase();
+    const listEl = el('pickerList');
+    listEl.innerHTML = '';
+
+    const dirs = q ? p.dirs.filter((d) => d.name.toLowerCase().includes(q)) : p.dirs;
+    const files = q ? p.files.filter((f) => f.name.toLowerCase().includes(q)) : p.files;
+
+    if (dirs.length === 0 && files.length === 0) {
+      listEl.innerHTML = '<div class="picker-empty">' +
+        (q ? 'No matches in this folder.' : ('Drop .zip, .ttf, .otf, or .ttc files into ' + p.dir + '.')) +
+        '</div>';
+      return;
+    }
+
+    dirs.forEach((d) => {
+      const isStaticDir = d.name.toLowerCase() === 'static';
+      const dirFull = p.dir.replace(/\/+$/, '') + '/' + d.name;
+      const isActiveDir = state.fonts[p.role].path === dirFull && state.fonts[p.role].hasFonts;
+      const card = document.createElement('div');
+      card.className = 'picker-card' + (isActiveDir ? ' selected' : '');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'picker-item';
+
+      const pill = document.createElement('span');
+      pill.className = 'ext-pill' + (isActiveDir ? ' accent' : '');
+      pill.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>';
+
+      const copy = document.createElement('div');
+      copy.className = 'row-copy';
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.textContent = d.name;
+      const sub = document.createElement('div');
+      sub.className = 'row-sub';
+      sub.textContent = isStaticDir
+        ? (roleDef.label + '/Static' + SEP + 'Static font folder')
+        : (d.count + (d.count === 1 ? ' font file' : ' font files'));
+      copy.appendChild(title);
+      copy.appendChild(sub);
+
+      btn.appendChild(pill);
+      btn.appendChild(copy);
+      if (isActiveDir) {
+        const ab = document.createElement('span');
+        ab.className = 'type-pill active';
+        ab.textContent = 'Active';
+        btn.appendChild(ab);
+      } else if (d.count > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'type-pill';
+        badge.textContent = d.count + ' files';
+        btn.appendChild(badge);
+      }
+      const chev = document.createElement('span');
+      chev.className = 'chev';
+      chev.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+      btn.appendChild(chev);
+
+      btn.addEventListener('click', () => {
+        loadPickerDir(p.dir.replace(/\/+$/, '') + '/' + d.name);
+      });
+      card.appendChild(btn);
+      listEl.appendChild(card);
+    });
+
+    files.forEach((f) => {
+      const fullPath = p.dir.replace(/\/+$/, '') + '/' + f.name;
+      const dot = f.name.lastIndexOf('.');
+      const ext = dot >= 0 ? f.name.slice(dot + 1).toUpperCase() : 'FILE';
+      const isZip = ext === 'ZIP';
+      const isActive = state.fonts[p.role].path === fullPath && state.fonts[p.role].hasFonts;
+      const isExpanded = isZip && p.expandedZip === fullPath;
+      const isSelected = p.selectedPath === fullPath;
+
+      const card = document.createElement('div');
+      card.className = 'picker-card' + (isExpanded || isSelected ? ' selected' : '');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'picker-item';
+
+      const pill = document.createElement('span');
+      pill.className = 'ext-pill' + (isZip || (f.meta && f.meta.vfOption) ? ' accent' : '');
+      pill.textContent = isZip ? 'ZIP' : ((f.meta && f.meta.vfOption) ? 'VF' : ext);
+
+      const copy = document.createElement('div');
+      copy.className = 'row-copy';
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.textContent = f.name;
+      const sub = document.createElement('div');
+      sub.className = 'row-sub';
+
+      if (f.meta) {
+        if (isZip) {
+          const famParts = [];
+          if (f.meta.roles.length > 0) famParts.push(f.meta.roles.length + (f.meta.roles.length === 1 ? ' family' : ' families'), ...f.meta.roles);
+          else famParts.push(formatBytes(f.size));
+          sub.textContent = famParts.join(SEP);
+        } else {
+          const chosen = f.meta.vfOption || f.meta.staticOption;
+          sub.textContent = chosen ? chosen.detail : formatBytes(f.size);
+        }
+      } else {
+        sub.textContent = formatBytes(f.size) + (isZip ? (SEP + 'Tap to inspect') : '');
+      }
+      copy.appendChild(title);
+      copy.appendChild(sub);
+
+      btn.appendChild(pill);
+      btn.appendChild(copy);
+
+      if (isActive) {
+        const ab = document.createElement('span');
+        ab.className = 'type-pill active';
+        ab.textContent = 'Active';
+        btn.appendChild(ab);
+      }
+
+      if (isZip) {
+        const chev = document.createElement('span');
+        chev.className = 'chev';
+        chev.innerHTML = isExpanded
+          ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>'
+          : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+        btn.appendChild(chev);
+      }
+
+      btn.addEventListener('click', async () => {
+        if (isZip) {
+          if (p.expandedZip === fullPath) {
+            p.expandedZip = null;
+            renderPickerList();
+            return;
+          }
+          p.expandedZip = fullPath;
+          if (!f.meta) {
+            sub.textContent = 'Inspecting ZIP...';
+            const fonts = await inspectPath(fullPath);
+            f.meta = summarizeForRole(fonts, p.role);
+          }
+          if (f.meta) {
+            p.selectedPath = fullPath;
+            if (f.meta.vfOption) {
+              p.selectedPreferStatic = false;
+              p.selectedLabel = f.meta.vfOption.family + ' (VF)';
+            } else if (f.meta.staticOption) {
+              p.selectedPreferStatic = true;
+              p.selectedLabel = f.meta.staticOption.family + ' (Static)';
+            } else {
+              p.selectedPreferStatic = false;
+              p.selectedLabel = f.name;
+            }
+          }
+          renderPickerList();
+          updatePickerFooter();
+          return;
+        }
+
+        if (!f.meta) {
+          const fonts = await inspectPath(fullPath);
+          f.meta = summarizeForRole(fonts, p.role);
+        }
+        p.selectedPath = fullPath;
+        p.selectedPreferStatic = !(f.meta && f.meta.vfOption);
+        const chosen = f.meta ? (f.meta.vfOption || f.meta.staticOption) : null;
+        p.selectedLabel = chosen ? (chosen.family + ' (' + chosen.badge + ')') : f.name;
+        renderPickerList();
+        updatePickerFooter();
+      });
+
+      card.appendChild(btn);
+
+      if (isExpanded && f.meta) {
+        const panel = document.createElement('div');
+        panel.className = 'zip-panel';
+        const lbl = document.createElement('div');
+        lbl.className = 'zip-panel-label';
+        lbl.textContent = 'Detected for ' + roleDef.label;
+        panel.appendChild(lbl);
+
+        const makeRadio = (titleText, detailText, wantStatic, activeOpt, labelText) => {
+          const opt = document.createElement('button');
+          opt.type = 'button';
+          opt.className = 'radio-opt' + (activeOpt ? ' active' : '');
+          opt.innerHTML = '<span class="radio-ring"></span><div class="row-copy"><div class="row-title"></div><div class="row-sub"></div></div>';
+          opt.querySelector('.row-title').textContent = titleText;
+          opt.querySelector('.row-sub').textContent = detailText;
+          opt.addEventListener('click', () => {
+            p.selectedPath = fullPath;
+            p.selectedPreferStatic = wantStatic;
+            p.selectedLabel = labelText;
+            renderPickerList();
+            updatePickerFooter();
+          });
+          return opt;
+        };
+
+        if (f.meta.vfOption) {
+          panel.appendChild(makeRadio(
+            'Variable (Recommended)',
+            f.meta.vfOption.detail,
+            false,
+            isSelected && !p.selectedPreferStatic,
+            f.meta.vfOption.family + ' (VF)'
+          ));
+        }
+        if (f.meta.staticOption) {
+          panel.appendChild(makeRadio(
+            'Static',
+            f.meta.staticOption.detail,
+            true,
+            isSelected && p.selectedPreferStatic,
+            f.meta.staticOption.family + ' (Static)'
+          ));
+        }
+        if (!f.meta.vfOption && !f.meta.staticOption) {
+          const empty = document.createElement('div');
+          empty.className = 'row-sub';
+          empty.textContent = 'No supported font files detected in this archive.';
+          panel.appendChild(empty);
+        }
+        card.appendChild(panel);
+      }
+
+      listEl.appendChild(card);
+    });
+  }
+
+  async function openBackups() {
+    el('backupModal').classList.remove('hidden');
+    const listEl = el('backupList');
+    listEl.innerHTML = '<div class="picker-empty">Loading...</div>';
+    const cmd = 'd=' + shQuote(MOJI_BACKUP) + '; [ -d "$d" ] || exit 0; ' +
+      'for f in "$d"/*.toml "$d"/*.TOML; do [ -f "$f" ] || continue; ' +
+      'sz=$(stat -c %s "$f" 2>/dev/null || echo 0); printf "%s|%s\\n" "${f##*/}" "$sz"; done';
+    const res = await execRoot(cmd);
+    const items = res.stdout.split(/\r?\n/)
+      .filter((l) => l.trim())
+      .map((l) => {
+        const [name, sz] = l.split('|');
+        return { name, size: parseInt(sz, 10) || 0 };
+      })
+      .sort((a, b) => b.name.localeCompare(a.name));
+
+    listEl.innerHTML = '';
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="picker-empty">No backups saved yet.</div>';
+      return;
+    }
+
+    items.forEach((item) => {
+      const fullPath = MOJI_BACKUP + '/' + item.name;
+      const card = document.createElement('div');
+      card.className = 'picker-card';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'picker-item';
+      btn.innerHTML = '<span class="ext-pill accent">CFG</span><div class="row-copy"><div class="row-title"></div><div class="row-sub"></div></div>';
+      btn.querySelector('.row-title').textContent = item.name;
+      btn.querySelector('.row-sub').textContent = formatBytes(item.size);
+      btn.addEventListener('click', async () => {
+        const readRes = await execRoot('cat ' + shQuote(fullPath) + ' 2>/dev/null');
+        if (readRes.errno === 0 && readRes.stdout.trim()) {
+          parseConfigToml(readRes.stdout);
+          el('backupModal').classList.add('hidden');
+          await scanAllRoles();
+          showToast('Loaded ' + item.name);
+        } else {
+          showToast('Could not read backup');
+        }
+      });
+      card.appendChild(btn);
+      listEl.appendChild(card);
+    });
   }
 
   async function loadAll() {
@@ -493,15 +1033,18 @@
       const env = doc.environment || {};
       const wd = doc.watchdog || {};
       state.romFamily = env.rom_family || 'generic_aosp';
-      state.oneUiVersion = env.oneui_version || null;
       state.isOneUi = state.romFamily === 'one_ui';
+      state.rootManager = env.root_manager || 'Unknown';
+      state.metamoduleName = env.metamodule_name || '';
+      const needsMeta = state.rootManager === 'kernel_su' || state.rootManager === 'a_patch';
+      state.metamoduleOk = !needsMeta || Boolean(env.metamodule_present);
       state.watchdogTripped = Boolean(wd.tripped);
       state.watchdogReason = wd.tripped_reason || '';
       state.watchdogEnabled = wd.enabled !== false;
 
-      const mgr = env.root_manager || 'Root';
-      const meta = env.metamodule_name ? ' (' + env.metamodule_name + ')' : '';
-      el('footInfo').textContent = 'Moji Android Font Changer - ' + mgr + meta;
+      const rootLabel = formatRootLabel(state.rootManager) || 'Root';
+      const meta = state.metamoduleName ? (' (' + state.metamoduleName + ')') : '';
+      el('footInfo').textContent = 'Moji' + SEP + rootLabel + meta;
     }
 
     const gms = extractJson(gmsRes.stdout);
@@ -509,90 +1052,93 @@
       state.gmsEnabled = Boolean(gms.enabled);
     }
 
-    if (cfgRes.stdout.trim()) {
-      parseConfigToml(cfgRes.stdout);
-    }
-    if (loaderRes.stdout.trim()) {
-      parseLoaderConf(loaderRes.stdout);
-    }
+    if (cfgRes.stdout.trim()) parseConfigToml(cfgRes.stdout);
+    if (loaderRes.stdout.trim()) parseLoaderConf(loaderRes.stdout);
 
-    await scanAllSlots();
+    await scanAllRoles();
   }
 
   function bindEvents() {
     el('refreshBtn').addEventListener('click', () => {
+      inspectCache.clear();
       loadAll().then(() => showToast('Refreshed'));
     });
 
-    document.querySelectorAll('.slot-main').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const key = btn.dataset.slot;
-        const cur = state.slots[key].path;
-        const start = !cur
-          ? SLOTS[key].defaultDir
-          : (isFontFileName(cur) ? parentDir(cur) : cur);
-        openExplorer(key, start);
-      });
+    document.querySelectorAll('.font-main').forEach((btn) => {
+      btn.addEventListener('click', () => openPicker(btn.dataset.role));
     });
 
-    document.querySelectorAll('.slot-clear').forEach((btn) => {
+    document.querySelectorAll('.font-clear').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.clear;
-        state.slots[key].path = '';
-        state.slots[key].hasFonts = false;
-        state.slots[key].statusText = 'Stock';
+        state.fonts[key].path = '';
+        state.fonts[key].preferStatic = false;
+        state.fonts[key].hasFonts = false;
+        state.fonts[key].active = false;
+        state.fonts[key].badge = 'Stock';
+        state.fonts[key].sub = 'Stock system font';
+        state.appliedPendingReboot = false;
         render();
-        showToast(SLOTS[key].label + ' set to Stock');
+        showToast(ROLES[key].label + ' set to stock');
       });
     });
 
-    el('openBackupBtn').addEventListener('click', () => openExplorer('backup', MOJI_BACKUP));
-    el('explorerCloseBtn').addEventListener('click', closeExplorer);
-    el('explorerBackdrop').addEventListener('click', closeExplorer);
-    el('explorerUpBtn').addEventListener('click', () => {
-      loadExplorerDir(parentDir(state.explorerDir));
+    el('pickerCloseBtn').addEventListener('click', closePicker);
+    el('pickerBackdrop').addEventListener('click', closePicker);
+    el('pickerUpBtn').addEventListener('click', () => loadPickerDir(parentDir(state.picker.dir)));
+    el('pickerSearch').addEventListener('input', (e) => {
+      state.picker.query = e.target.value || '';
+      renderPickerList();
     });
-    el('explorerRoots').addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      loadExplorerDir(chip.dataset.root);
-    });
-    el('useCurrentDirBtn').addEventListener('click', async () => {
-      const target = state.explorerTarget;
-      if (!SLOTS[target]) return;
-      state.slots[target].path = state.explorerDir;
-      closeExplorer();
-      await scanSlot(target);
+    el('pickerConfirmBtn').addEventListener('click', async () => {
+      const p = state.picker;
+      const roleKey = p.role;
+      if (p.selectedPath) {
+        state.fonts[roleKey].path = p.selectedPath;
+        state.fonts[roleKey].preferStatic = p.selectedPreferStatic;
+      } else {
+        state.fonts[roleKey].path = p.dir;
+        state.fonts[roleKey].preferStatic = isStaticPath(p.dir);
+      }
+      state.appliedPendingReboot = false;
+      closePicker();
+      await scanRole(roleKey);
       render();
-      showToast(SLOTS[target].label + ': ' + baseName(state.explorerDir));
+      showToast(ROLES[roleKey].label + ' updated');
     });
 
     el('weightPresets').addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
       state.weight = Number(btn.dataset.weight) || 400;
+      state.appliedPendingReboot = false;
       render();
     });
 
     el('smartOneUiToggle').addEventListener('change', (e) => {
       state.smartOneUiMode = e.target.checked;
+      state.appliedPendingReboot = false;
     });
     el('replaceSecNumToggle').addEventListener('change', (e) => {
       state.replaceSecNum = e.target.checked;
+      state.appliedPendingReboot = false;
       render();
     });
     el('autoTnumToggle').addEventListener('change', (e) => {
       state.autoTnumSecNum = e.target.checked;
+      state.appliedPendingReboot = false;
     });
 
     el('pixelPresetGroup').addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
       state.pixelPreset = btn.dataset.preset;
+      state.appliedPendingReboot = false;
       render();
     });
     el('lockscreenClockToggle').addEventListener('change', (e) => {
       state.replaceLockscreenClock = e.target.checked;
+      state.appliedPendingReboot = false;
     });
 
     el('gmsToggle').addEventListener('change', async (e) => {
@@ -601,7 +1147,7 @@
       const data = extractJson(res.stdout);
       if (res.errno === 0 && data) {
         state.gmsEnabled = Boolean(data.enabled);
-        showToast(state.gmsEnabled ? 'GMS fonts blocked' : 'GMS fonts restored');
+        showToast(state.gmsEnabled ? 'GMS Font Guard on' : 'GMS Font Guard off');
       } else {
         showToast('Could not update GMS guard');
       }
@@ -612,19 +1158,17 @@
       state.loaderEnabled = e.target.checked;
       const res = await writeLoaderConf();
       showToast(res.errno === 0
-        ? (state.loaderEnabled ? 'Zygisk loader enabled' : 'Zygisk loader disabled')
+        ? (state.loaderEnabled ? 'Font Preloader on' : 'Font Preloader off')
         : 'Could not save loader config');
+      render();
     });
 
-    el('saveBackupBtn').addEventListener('click', async () => {
-      await ensureMojiFolders();
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' + pad(now.getHours()) + pad(now.getMinutes());
-      const outPath = MOJI_BACKUP + '/moji-' + stamp + '.toml';
-      const toml = buildConfigToml();
-      const res = await execRoot('printf %s ' + shQuote(toml) + ' > ' + shQuote(outPath));
-      showToast(res.errno === 0 ? 'Saved to Moji/Backup' : 'Could not save backup');
+    el('skipDenyListToggle').addEventListener('change', async (e) => {
+      state.skipDenyList = e.target.checked;
+      const res = await writeLoaderConf();
+      showToast(res.errno === 0
+        ? (state.skipDenyList ? 'DenyListed apps skipped' : 'Preloading all apps')
+        : 'Could not save loader config');
     });
 
     el('watchdogToggle').addEventListener('change', async (e) => {
@@ -632,7 +1176,7 @@
       const res = await execRoot(BIN + ' --json watchdog set --enabled ' + (next ? 'true' : 'false'));
       if (res.errno === 0) {
         state.watchdogEnabled = next;
-        showToast(next ? 'Watchdog enabled' : 'Watchdog disabled');
+        showToast(next ? 'Boot Watchdog on' : 'Boot Watchdog off');
       } else {
         showToast('Could not update watchdog');
       }
@@ -650,15 +1194,33 @@
       }
     });
 
+    el('backupsBtn').addEventListener('click', openBackups);
+    el('backupCloseBtn').addEventListener('click', () => el('backupModal').classList.add('hidden'));
+    el('backupBackdrop').addEventListener('click', () => el('backupModal').classList.add('hidden'));
+    el('saveBackupBtn').addEventListener('click', async () => {
+      await ensureMojiFolders();
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' + pad(now.getHours()) + pad(now.getMinutes());
+      const outPath = MOJI_BACKUP + '/moji-' + stamp + '.toml';
+      const res = await execRoot('printf %s ' + shQuote(buildConfigToml()) + ' > ' + shQuote(outPath));
+      if (res.errno === 0) {
+        showToast('Saved backup');
+        openBackups();
+      } else {
+        showToast('Could not save backup');
+      }
+    });
+
     el('applyBtn').addEventListener('click', async () => {
       if (state.busy) return;
       state.busy = true;
       render();
       try {
-        await scanAllSlots();
-        const anyActive = Object.keys(SLOTS).some((k) => state.slots[k].path && state.slots[k].hasFonts);
+        await scanAllRoles();
+        const anyActive = Object.keys(ROLES).some((k) => state.fonts[k].path && state.fonts[k].hasFonts);
         if (!anyActive) {
-          showToast('Add fonts to /sdcard/Moji/Sans, Serif, or Mono first');
+          showToast('Add fonts to /sdcard/Moji/Sans, Serif, or Mono');
           return;
         }
         const toml = buildConfigToml();
@@ -674,8 +1236,9 @@
         const applyRes = await execRoot(BIN + ' --json apply --config ' + CONFIG_PATH);
         const summary = extractJson(applyRes.stdout);
         if (applyRes.errno === 0 && summary) {
-          const count = (summary.deployed_fonts || []).length;
-          showToast('Applied ' + count + ' fonts - reboot to finish');
+          state.appliedCount = (summary.deployed_fonts || []).length;
+          state.appliedPendingReboot = true;
+          showToast('Applied ' + state.appliedCount + ' fonts' + SEP + 'Reboot to finish');
         } else {
           const errLine = (applyRes.stderr || applyRes.stdout || 'Apply failed').split(/\r?\n/).find(Boolean);
           showToast(errLine || 'Apply failed');
@@ -706,8 +1269,13 @@
       clearTimeout(restoreTimer);
       el('restoreLabel').textContent = 'Reset to Stock';
       const res = await execRoot(BIN + ' restore --clear-watchdog');
-      showToast(res.errno === 0 ? 'Stock fonts restored - reboot to finish' : 'Reset failed');
-      loadAll();
+      if (res.errno === 0) {
+        state.appliedPendingReboot = false;
+        showToast('Stock restored' + SEP + 'Reboot to finish');
+        loadAll();
+      } else {
+        showToast('Reset failed');
+      }
     });
   }
 

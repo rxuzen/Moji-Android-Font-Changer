@@ -814,5 +814,17 @@ fn test_multifamily_zip_picks_matching_slot_and_avoids_pixel_or_mismatched_itali
     assert!(!mod_dir.join("system/fonts/Moji_serif_Italic_VF.ttf").exists());
     assert!(!mod_dir.join("system/fonts/Moji_monospace_Italic_VF.ttf").exists());
 
+    // Verify prefer_static deploys static faces even when a VF exists in the same ZIP.
+    let static_mod_dir = tmp.join("mod_static");
+    cfg.families.monospace.prefer_static = true;
+    apply_to_module(&cfg, &[], &static_mod_dir, &sys_root, &state_dir, false).unwrap();
+    assert!(!static_mod_dir.join("system/fonts/Moji_monospace_VF.ttf").exists());
+    // build_synthetic_sfnt sets OS/2.usWeightClass = 700.
+    let static_out = static_mod_dir.join("system/fonts/Moji_monospace_700_Normal.ttf");
+    assert!(static_out.is_file());
+    let static_meta = inspect_font_bytes(&fs::read(&static_out).unwrap(), "st", "st", None).unwrap();
+    assert!(!static_meta[0].is_variable);
+    assert_eq!(static_meta[0].family_name, "Suite Mono");
+
     let _ = fs::remove_dir_all(&tmp);
 }

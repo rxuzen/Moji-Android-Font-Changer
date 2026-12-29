@@ -294,12 +294,7 @@ fn mark_google_fonts_preferences(loaded: &mut [LoadedFont]) {
         if l.metadata.is_variable || !l.is_preferred {
             continue;
         }
-        let ext_bonus = if l.metadata.source_name.to_ascii_lowercase().ends_with(".ttf") {
-            10
-        } else {
-            0
-        };
-        let score = optical_size_score(&l.metadata.source_name) + ext_bonus;
+        let score = static_candidate_score(l);
         let key = (
             l.metadata.recommended_slot,
             l.metadata.family_name.to_ascii_lowercase(),
@@ -324,6 +319,39 @@ fn mark_google_fonts_preferences(loaded: &mut [LoadedFont]) {
             loaded[idx].is_preferred = true;
         }
     }
+}
+
+/// Deduplicates static faces from `loaded` (ignoring VFs), preferring `.ttf` and optimal optical size.
+pub fn select_static_faces(loaded: &[LoadedFont]) -> Vec<&LoadedFont> {
+    let mut best_by_key: BTreeMap<(FontSlot, String, u16, bool), (i32, usize)> = BTreeMap::new();
+    for (idx, l) in loaded.iter().enumerate() {
+        if l.metadata.is_variable {
+            continue;
+        }
+        let score = static_candidate_score(l);
+        let key = (
+            l.metadata.recommended_slot,
+            l.metadata.family_name.to_ascii_lowercase(),
+            snap_weight(l.metadata.weight_class),
+            l.metadata.is_italic,
+        );
+        match best_by_key.get(&key) {
+            Some(&(best_score, _)) if best_score >= score => {}
+            _ => {
+                best_by_key.insert(key, (score, idx));
+            }
+        }
+    }
+    best_by_key.into_values().map(|(_, idx)| &loaded[idx]).collect()
+}
+
+fn static_candidate_score(l: &LoadedFont) -> i32 {
+    let ext_bonus = if l.metadata.source_name.to_ascii_lowercase().ends_with(".ttf") {
+        10
+    } else {
+        0
+    };
+    optical_size_score(&l.metadata.source_name) + ext_bonus
 }
 
 fn is_static_archive_path(entry: Option<&str>) -> bool {

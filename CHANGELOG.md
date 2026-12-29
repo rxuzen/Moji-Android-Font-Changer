@@ -1,11 +1,19 @@
 # Changelog
 
+## v1.1.0
+
+- Redesigned Font Picker with search, quick folder chips, live font info, and Variable/Static selection for ZIPs.
+- Added `/sdcard/Moji/{Sans,Serif,Mono}/Static` subfolders for static fonts.
+- Action button now applies fonts directly from `/sdcard/Moji` without opening the WebUI.
+- Added **Skip DenyList** (on by default) to keep DenyListed apps on stock fonts.
+- Simplified Weight to **Regular** / **Medium**, added a Backups modal, and showed currently applied fonts in the WebUI.
+
 ## v1.0.1
 
-- Fixed bootloop when applying fonts from a restrictive `umask` (e.g. `077` in KernelSU WebUI) by normalizing overlay permissions to `0755`/`0644` (`root:root`) in `font-engine`, `post-fs-data.sh`, and `customize.sh`.
-- Fixed multi-family ZIP detection so each slot picks its matching family, pairs upright/italic fonts by family name, prefers `wght` variable fonts over decorative/non-`wght` variants, and scopes VF-vs-static preference per slot.
-- Simplified WebUI: removed line height and OpenType ligatures controls and replaced Weight Boost with `Normal`, `Medium`, and `Bold`.
-- Removed legacy CFI/OhMyFont short-name overrides in favor of metadata-based detection.
+- Fixed bootloop caused by restrictive overlay file permissions (`0700`/`0600`).
+- Fixed multi-family ZIP detection so each slot gets its matching family and paired italics.
+- Simplified the WebUI controls (Weight presets only).
+- Dropped legacy CFI/OhMyFont short-name overrides in favor of metadata detection.
 
 ## v1.0.0
 

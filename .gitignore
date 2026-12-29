@@ -18,6 +18,7 @@ loader/build/
 Thumbs.db
 desktop.ini
 .idea/
+.vscode/
 *.iml
 __pycache__/
 *.pyc

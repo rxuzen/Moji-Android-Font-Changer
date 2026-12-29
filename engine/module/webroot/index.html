@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
-  <title>Moji Android Font Changer</title>
+  <title>Moji</title>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css" />
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/colors.css" />
   <link rel="stylesheet" href="./styles.css" />
@@ -34,70 +34,85 @@
     </header>
 
     <main class="sheet">
-      <section id="watchdogBanner" class="banner banner-warn hidden" aria-live="polite">
-        <div class="banner-body">
-          <div class="banner-title">Boot Watchdog Tripped</div>
-          <p id="watchdogReason" class="banner-desc">The module was disabled after repeated crashes.</p>
+      <section id="statusPill" class="status-pill" aria-live="polite">
+        <div class="status-copy">
+          <strong id="statusState">Ready</strong><span id="statusDetail" class="status-detail"> &#9642; Select fonts to apply</span>
         </div>
-        <button id="clearWatchdogBtn" class="btn btn-tonal btn-sm" type="button">Clear</button>
+        <span id="statusCount" class="pill-badge hidden"></span>
+        <button id="clearWatchdogBtn" class="btn btn-tonal btn-sm hidden" type="button">Clear</button>
       </section>
 
       <section class="section">
-        <div class="section-label">Font Slots</div>
+        <div class="section-label">Fonts</div>
         <div class="card card-pad stack-sm">
-          <div class="slot-list">
-            <div class="slot-row">
-              <button type="button" class="slot-main" data-slot="sans">
-                <div class="slot-badge">Aa</div>
+          <div class="font-list">
+            <div class="font-row" id="sansRow">
+              <button type="button" class="font-main" data-role="sans">
+                <div class="font-badge">Aa</div>
                 <div class="source-copy">
                   <div class="source-top">
                     <span class="row-title">Sans</span>
-                    <span id="sansBadge" class="mono-badge">Scanning...</span>
+                    <span id="sansBadge" class="type-pill">Stock</span>
                   </div>
-                  <div id="sansSub" class="source-sub">/sdcard/Moji/Sans</div>
+                  <div id="sansSub" class="source-sub">Scanning...</div>
                 </div>
+                <span class="chev font-chev" id="sansChev" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </span>
               </button>
-              <button type="button" class="slot-clear hidden" id="sansClear" data-clear="sans" aria-label="Reset Sans to Stock">
+              <button type="button" class="font-clear hidden" id="sansClear" data-clear="sans" aria-label="Reset Sans to stock">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
               </button>
             </div>
 
-            <div class="slot-row">
-              <button type="button" class="slot-main" data-slot="serif">
-                <div class="slot-badge serif-glyph">Gg</div>
+            <div class="font-row" id="serifRow">
+              <button type="button" class="font-main" data-role="serif">
+                <div class="font-badge serif-glyph">Gg</div>
                 <div class="source-copy">
                   <div class="source-top">
                     <span class="row-title">Serif</span>
-                    <span id="serifBadge" class="mono-badge">Scanning...</span>
+                    <span id="serifBadge" class="type-pill">Stock</span>
                   </div>
-                  <div id="serifSub" class="source-sub">/sdcard/Moji/Serif</div>
+                  <div id="serifSub" class="source-sub">Scanning...</div>
                 </div>
+                <span class="chev font-chev" id="serifChev" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </span>
               </button>
-              <button type="button" class="slot-clear hidden" id="serifClear" data-clear="serif" aria-label="Reset Serif to Stock">
+              <button type="button" class="font-clear hidden" id="serifClear" data-clear="serif" aria-label="Reset Serif to stock">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
               </button>
             </div>
 
-            <div class="slot-row">
-              <button type="button" class="slot-main" data-slot="mono">
-                <div class="slot-badge mono-glyph">Ag</div>
+            <div class="font-row" id="monoRow">
+              <button type="button" class="font-main" data-role="mono">
+                <div class="font-badge mono-glyph">Ag</div>
                 <div class="source-copy">
                   <div class="source-top">
                     <span class="row-title">Mono</span>
-                    <span id="monoBadge" class="mono-badge">Scanning...</span>
+                    <span id="monoBadge" class="type-pill">Stock</span>
                   </div>
-                  <div id="monoSub" class="source-sub">/sdcard/Moji/Mono</div>
+                  <div id="monoSub" class="source-sub">Scanning...</div>
                 </div>
+                <span class="chev font-chev" id="monoChev" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </span>
               </button>
-              <button type="button" class="slot-clear hidden" id="monoClear" data-clear="mono" aria-label="Reset Mono to Stock">
+              <button type="button" class="font-clear hidden" id="monoClear" data-clear="mono" aria-label="Reset Mono to stock">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
               </button>
             </div>
           </div>
 
           <div class="action-row">
-            <button id="applyBtn" class="btn btn-primary" type="button">Apply Fonts</button>
-            <button id="rebootBtn" class="btn btn-tonal" type="button">Reboot</button>
+            <button id="applyBtn" class="btn btn-primary" type="button">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              <span id="applyLabel">Apply</span>
+            </button>
+            <button id="rebootBtn" class="btn btn-tonal" type="button">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+              <span>Reboot</span>
+            </button>
           </div>
         </div>
       </section>
@@ -106,9 +121,8 @@
         <div class="section-label">Weight</div>
         <div class="card card-pad">
           <div class="connected-group" id="weightPresets" role="group" aria-label="Font weight">
-            <button type="button" class="seg-btn active" data-weight="400">Normal</button>
+            <button type="button" class="seg-btn active" data-weight="400">Regular</button>
             <button type="button" class="seg-btn" data-weight="500">Medium</button>
-            <button type="button" class="seg-btn" data-weight="700">Bold</button>
           </div>
         </div>
       </section>
@@ -118,8 +132,8 @@
         <div class="group">
           <label class="group-row">
             <div class="row-copy">
-              <div class="row-title">Smart One UI Mode</div>
-              <div class="row-sub">Replace Samsung's main system fonts cleanly.</div>
+              <div class="row-title">Smart Mode</div>
+              <div class="row-sub">Match Samsung system families</div>
             </div>
             <span class="switch">
               <input id="smartOneUiToggle" type="checkbox" checked />
@@ -128,8 +142,8 @@
           </label>
           <label class="group-row">
             <div class="row-copy">
-              <div class="row-title">Replace One UI Numbers</div>
-              <div class="row-sub">Use your font for clock and status bar digits.</div>
+              <div class="row-title">Clock Digits</div>
+              <div class="row-sub">Use custom font for numbers</div>
             </div>
             <span class="switch">
               <input id="replaceSecNumToggle" type="checkbox" />
@@ -139,7 +153,7 @@
           <label id="autoTnumRow" class="group-row hidden">
             <div class="row-copy">
               <div class="row-title">Tabular Numbers</div>
-              <div class="row-sub">Keep digits aligned on clocks and timers.</div>
+              <div class="row-sub">Keep digits aligned on timers</div>
             </div>
             <span class="switch">
               <input id="autoTnumToggle" type="checkbox" checked />
@@ -154,8 +168,8 @@
         <div class="group">
           <div class="group-row group-row-col">
             <div class="row-copy">
-              <div class="row-title">Google Sans Preset</div>
-              <div class="row-sub">Choose how Pixel headings and UI text are styled.</div>
+              <div class="row-title">Google Sans</div>
+              <div class="row-sub">How headings and UI text are replaced</div>
             </div>
             <div class="connected-group" id="pixelPresetGroup" role="group" aria-label="Google Sans preset">
               <button type="button" class="seg-btn active" data-preset="replace_all">Replace</button>
@@ -165,8 +179,8 @@
           </div>
           <label class="group-row">
             <div class="row-copy">
-              <div class="row-title">Replace Lockscreen Clock</div>
-              <div class="row-sub">Apply your font to the Pixel lockscreen clock.</div>
+              <div class="row-title">Lockscreen Clock</div>
+              <div class="row-sub">Use custom font for clock</div>
             </div>
             <span class="switch">
               <input id="lockscreenClockToggle" type="checkbox" />
@@ -177,12 +191,12 @@
       </section>
 
       <section class="section">
-        <div class="section-label">System &amp; Loader</div>
+        <div class="section-label">System</div>
         <div class="group">
           <label class="group-row">
             <div class="row-copy">
-              <div class="row-title">Block GMS Font Downloads</div>
-              <div class="row-sub">Keep Google apps from resetting your fonts.</div>
+              <div class="row-title">GMS Font Guard</div>
+              <div class="row-sub">Block Google font overrides</div>
             </div>
             <span class="switch">
               <input id="gmsToggle" type="checkbox" />
@@ -191,54 +205,47 @@
           </label>
           <label class="group-row">
             <div class="row-copy">
-              <div class="row-title">Zygisk Font Loader</div>
-              <div class="row-sub">Load custom fonts early inside apps.</div>
+              <div class="row-title">Font Preloader</div>
+              <div class="row-sub">Load fonts early via Zygisk</div>
             </div>
             <span class="switch">
               <input id="loaderToggle" type="checkbox" checked />
               <span class="switch-track"><span class="switch-thumb"></span></span>
             </span>
           </label>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="section-label">Backup &amp; Safety</div>
-        <div class="group">
-          <button id="saveBackupBtn" class="group-row group-row-btn" type="button">
+          <label id="skipDenyListRow" class="group-row">
             <div class="row-copy">
-              <div class="row-title">Save Backup</div>
-              <div class="row-sub">Save current settings to /sdcard/Moji/Backup.</div>
+              <div class="row-title">Skip DenyList</div>
+              <div class="row-sub">Keep banking apps on stock</div>
             </div>
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-              <polyline points="17 21 17 13 7 13 7 21"/>
-              <polyline points="7 3 7 8 15 8"/>
-            </svg>
-          </button>
-          <button id="openBackupBtn" class="group-row group-row-btn" type="button">
-            <div class="row-copy">
-              <div class="row-title">Restore Backup</div>
-              <div class="row-sub">Browse saved backups in /sdcard/Moji/Backup.</div>
-            </div>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chev" aria-hidden="true">
-              <path d="m9 18 6-6-6-6"/>
-            </svg>
-          </button>
+            <span class="switch">
+              <input id="skipDenyListToggle" type="checkbox" checked />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </span>
+          </label>
           <label class="group-row">
             <div class="row-copy">
               <div class="row-title">Boot Watchdog</div>
-              <div class="row-sub">Disable the module automatically on crash loops.</div>
+              <div class="row-sub">Auto-disable on crash loops</div>
             </div>
             <span class="switch">
               <input id="watchdogToggle" type="checkbox" checked />
               <span class="switch-track"><span class="switch-thumb"></span></span>
             </span>
           </label>
+          <button id="backupsBtn" class="group-row group-row-btn" type="button">
+            <div class="row-copy">
+              <div class="row-title">Backups</div>
+              <div class="row-sub">Save or restore configs</div>
+            </div>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chev" aria-hidden="true">
+              <path d="m9 18 6-6-6-6"/>
+            </svg>
+          </button>
           <button id="restoreBtn" class="group-row group-row-btn destructive" type="button">
             <div class="row-copy">
               <div id="restoreLabel" class="row-title">Reset to Stock</div>
-              <div class="row-sub">Restores stock system fonts after reboot.</div>
+              <div class="row-sub">Restore stock fonts after reboot</div>
             </div>
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
@@ -249,46 +256,77 @@
       </section>
 
       <footer class="foot">
-        <span id="footInfo">Moji Android Font Changer by rxuzen</span>
+        <span id="footInfo">Moji Android Font Changer</span>
       </footer>
     </main>
   </div>
 
-  <div id="explorerModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="explorerTitle">
-    <div class="modal-backdrop" id="explorerBackdrop"></div>
+  <!-- Smart Font Picker Modal -->
+  <div id="pickerModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+    <div class="modal-backdrop" id="pickerBackdrop"></div>
     <div class="modal-sheet">
+      <div class="drag-handle" aria-hidden="true"></div>
       <div class="modal-head">
-        <button id="explorerCloseBtn" class="icon-btn" type="button" aria-label="Close">
+        <button id="pickerCloseBtn" class="icon-btn" type="button" aria-label="Close">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M19 12H5"/>
             <path d="m12 19-7-7 7-7"/>
           </svg>
         </button>
         <div class="modal-title-wrap">
-          <h2 id="explorerTitle">Font Explorer</h2>
-          <div id="explorerPath" class="mono-badge">/sdcard/Moji/ZIP</div>
+          <h2 id="pickerTitle">Pick Sans Font</h2>
+          <div id="pickerPath" class="mono-badge">/sdcard/Moji/Sans</div>
         </div>
-        <button id="explorerUpBtn" class="icon-btn" type="button" aria-label="Parent folder">
+        <button id="pickerUpBtn" class="icon-btn" type="button" aria-label="Parent folder">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 19V5"/>
-            <path d="m5 12 7-7 7 7"/>
+            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>
+            <path d="M12 10v6"/>
+            <path d="m9 13 3-3 3 3"/>
           </svg>
         </button>
       </div>
 
-      <div id="explorerRoots" class="chip-row modal-roots">
-        <button type="button" class="chip" data-root="/sdcard/Moji/Sans">Sans</button>
-        <button type="button" class="chip" data-root="/sdcard/Moji/Serif">Serif</button>
-        <button type="button" class="chip" data-root="/sdcard/Moji/Mono">Mono</button>
-        <button type="button" class="chip" data-root="/sdcard/Moji/Backup">Backup</button>
-        <button type="button" class="chip" data-root="/sdcard/Download">Download</button>
-        <button type="button" class="chip" data-root="/sdcard">Storage</button>
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input id="pickerSearch" type="search" placeholder="Search fonts or ZIPs..." autocomplete="off" />
       </div>
 
-      <div id="explorerList" class="explorer-list"></div>
+      <div id="pickerRoots" class="chip-row modal-roots"></div>
+
+      <div id="pickerList" class="picker-list"></div>
 
       <div class="modal-foot">
-        <button id="useCurrentDirBtn" class="btn btn-primary" type="button">Use This Folder</button>
+        <div id="pickerSummary" class="picker-summary">Browse or select a font</div>
+        <button id="pickerConfirmBtn" class="btn btn-primary" type="button">Use This Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backups Modal -->
+  <div id="backupModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+    <div class="modal-backdrop" id="backupBackdrop"></div>
+    <div class="modal-sheet modal-sheet-sm">
+      <div class="drag-handle" aria-hidden="true"></div>
+      <div class="modal-head">
+        <button id="backupCloseBtn" class="icon-btn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5"/>
+            <path d="m12 19-7-7 7-7"/>
+          </svg>
+        </button>
+        <div class="modal-title-wrap">
+          <h2 id="backupTitle">Backups</h2>
+          <div class="mono-badge">/sdcard/Moji/Backup</div>
+        </div>
+      </div>
+
+      <div id="backupList" class="picker-list"></div>
+
+      <div class="modal-foot">
+        <button id="saveBackupBtn" class="btn btn-primary" type="button">Save Current Config</button>
       </div>
     </div>
   </div>

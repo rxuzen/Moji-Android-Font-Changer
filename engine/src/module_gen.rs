@@ -2,7 +2,7 @@ use crate::config::{
     Config, FamilyConfig, FontSlot, PixelPreset, CANONICAL_PRELOAD_LIST,
     CANONICAL_WATCHDOG_STATE,
 };
-use crate::font::archive::{load_font_sources, snap_weight, LoadedFont};
+use crate::font::archive::{load_font_sources, select_static_faces, snap_weight, LoadedFont};
 use crate::font::metrics::{patch_vf_defaults, scale_line_height};
 use crate::font::otl::freeze_otl_features;
 use crate::font::sfnt::SfntFont;
@@ -661,14 +661,29 @@ fn deploy_explicit_family(
         if !trimmed.is_empty() {
             let (slot_loaded, slot_warnings) = load_font_sources(&[PathBuf::from(trimmed)])?;
             warnings.extend(slot_warnings);
-            let slot_matches: Vec<&LoadedFont> = slot_loaded
+            let norm = trimmed.replace('\\', "/").to_ascii_lowercase();
+            let want_static = fam_cfg.prefer_static
+                || norm.ends_with("/static")
+                || norm.ends_with("/static/");
+            let candidates: Vec<&LoadedFont> = if want_static {
+                let statics = select_static_faces(&slot_loaded);
+                if !statics.is_empty() {
+                    statics
+                } else {
+                    slot_loaded.iter().filter(|l| l.is_preferred).collect()
+                }
+            } else {
+                slot_loaded.iter().filter(|l| l.is_preferred).collect()
+            };
+            let slot_matches: Vec<&LoadedFont> = candidates
                 .iter()
-                .filter(|l| l.is_preferred && l.metadata.recommended_slot == slot)
+                .copied()
+                .filter(|l| l.metadata.recommended_slot == slot)
                 .collect();
             let preferred: Vec<&LoadedFont> = if !slot_matches.is_empty() {
                 slot_matches
             } else {
-                slot_loaded.iter().filter(|l| l.is_preferred).collect()
+                candidates
             };
             return deploy_loaded_matches(
                 slot,

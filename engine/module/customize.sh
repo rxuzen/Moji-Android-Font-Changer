@@ -68,7 +68,7 @@ case "$ARCH" in
 esac
 
 MOD_VER=$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null | head -n 1)
-[ -z "$MOD_VER" ] && MOD_VER="v1.0.1"
+[ -z "$MOD_VER" ] && MOD_VER="v1.1.0"
 
 ui_print ""
 ui_print "----------------------------------"
@@ -136,7 +136,7 @@ mkdir -p "$STATE_DIR/profiles" "$STATE_DIR/backup" "$STATE_DIR/logs"
 chmod 0700 "$STATE_DIR"
 
 MOJI_DIR="/sdcard/Moji"
-mkdir -p "$MOJI_DIR/Sans" "$MOJI_DIR/Serif" "$MOJI_DIR/Mono" "$MOJI_DIR/Backup" 2>/dev/null || true
+mkdir -p "$MOJI_DIR/Sans/Static" "$MOJI_DIR/Serif/Static" "$MOJI_DIR/Mono/Static" "$MOJI_DIR/Backup" 2>/dev/null || true
 
 if [ ! -f "$STATE_DIR/watchdog.state" ]; then
   cat > "$STATE_DIR/watchdog.state" <<'EOF'
