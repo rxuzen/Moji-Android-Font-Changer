@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 #[derive(Parser)]
 #[command(
     name = "font-engine",
-    version = "1.1.0",
+    version = "1.1.1",
     about = "Moji Font Engine - pure-Rust AOSP/Pixel & OneUI font engine"
 )]
 struct Cli {

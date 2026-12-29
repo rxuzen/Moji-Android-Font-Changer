@@ -1,6 +1,6 @@
 [package]
 name = "font-engine"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2021"
 authors = ["rxuzen"]
 description = "Modern pure-Rust Android font engine supporting AOSP/Pixel M3E and OneUI 6/7/8."

@@ -94,26 +94,12 @@ static void test_isolated_uid_detection(void) {
     assert(!moji_is_isolated_uid(-1));
 }
 
-static void test_skip_denylist(void) {
-    struct moji_loader_config cfg;
-    moji_config_reset(&cfg);
-    assert(cfg.skip_denylist);
-    assert(!moji_should_preload_for_process_ex(&cfg, "com.bank.app", true));
-    assert(moji_should_preload_for_process_ex(&cfg, "com.bank.app", false));
-    assert(moji_should_preload_for_process_ex(&cfg, "com.android.systemui", true));
-
-    moji_config_parse_line(&cfg, "skip_denylist = 0");
-    assert(!cfg.skip_denylist);
-    assert(moji_should_preload_for_process_ex(&cfg, "com.bank.app", true));
-}
-
 int main(void) {
     test_font_filenames();
     test_trim_inplace();
     test_config_parsing_and_modes();
     test_pkg_capacity_above_256();
     test_isolated_uid_detection();
-    test_skip_denylist();
-    printf("FontLoader host C11 tests PASSED (6/6 suites).\n");
+    printf("FontLoader host C11 tests PASSED (5/5 suites).\n");
     return 0;
 }

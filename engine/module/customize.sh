@@ -68,7 +68,7 @@ case "$ARCH" in
 esac
 
 MOD_VER=$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null | head -n 1)
-[ -z "$MOD_VER" ] && MOD_VER="v1.1.0"
+[ -z "$MOD_VER" ] && MOD_VER="v1.1.1"
 
 ui_print ""
 ui_print "----------------------------------"

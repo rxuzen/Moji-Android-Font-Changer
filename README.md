@@ -30,7 +30,7 @@ Drop `.zip`, `.ttf`, `.otf`, or `.ttc` fonts into `/sdcard/Moji`, pick them per 
 - **Cross-Root Support:** Works on **Magisk**, **KernelSU / KernelSU-Next**, and **APatch** for **Pixel / AOSP** and **Samsung One UI** (Android 12-17, API 29+).
 - **Smart Metadata Detection:** Multi-family ZIPs containing Sans, Serif, and Mono variants are sorted by internal font metadata so each slot gets its matching family and paired italics.
 - **Variable & Static Fonts:** Prefers variable fonts with a `wght` axis per slot over static copies and non-`wght` display variants; deduplicates static families and prefers `.ttf` over `.otf`.
-- **WebUI & Smart Font Picker:** Pick fonts for **Sans**, **Serif**, and **Mono** with live metadata, search, inline ZIP **Variable** / **Static** selection, **Weight** (`Regular`, `Medium`), One UI / Pixel options, **GMS Font Guard**, **Font Preloader**, **Skip DenyList**, **Boot Watchdog**, and backups.
+- **WebUI & Smart Font Picker:** Pick fonts for **Sans**, **Serif**, and **Mono** with live metadata, search, inline ZIP **Variable** / **Static** selection, **Weight** (`Regular`, `Medium`), One UI / Pixel options, **GMS Font Guard**, **Font Preloader**, **Boot Watchdog**, and backups.
 - **Zygisk Font Preloader:** Zero-hook preloader that loads custom fonts early before unmount.
 - **Crash-Loop Watchdog:** Fixes overlay permissions (`0755`/`0644`, `root:root`) regardless of caller `umask` and disables the module after repeated boot failures or SystemUI crash loops.
 - **GMS Font Guard:** Reversibly stops Google Play Services from resetting your custom fonts to stock.
@@ -59,7 +59,7 @@ Drop `.zip`, `.ttf`, `.otf`, or `.ttc` fonts into `/sdcard/Moji`, pick them per 
 
 ## How to Install
 
-1. **Download** the latest `Moji-v1.1.0.zip` from [Releases](https://github.com/rxuzen/Moji-Android-Font-Changer/releases).
+1. **Download** the latest `Moji-v1.1.1.zip` from [Releases](https://github.com/rxuzen/Moji-Android-Font-Changer/releases).
 2. **Flash the module** in your root manager (**Modules -> Install from storage**) and **reboot**.
 3. **Add your fonts** to `/sdcard/Moji/Sans`, `/sdcard/Moji/Serif`, or `/sdcard/Moji/Mono`.
 4. **Open the WebUI** in your root manager:

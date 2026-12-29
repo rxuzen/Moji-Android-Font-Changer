@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.1
+
+- Removed **Skip DenyList** to fix random app crashes and system hangs when `/system/fonts` is unmounted.
+
 ## v1.1.0
 
 - Redesigned Font Picker with search, quick folder chips, live font info, and Variable/Static selection for ZIPs.

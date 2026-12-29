@@ -302,8 +302,7 @@ void zygisk_companion_entry(int client_fd) {
 
     pthread_mutex_lock(&g_lock);
     refresh_config_locked();
-    bool on_denylist = (req.flags & ZYGISK_FLAG_PROCESS_ON_DENYLIST) != 0;
-    bool allow = moji_should_preload_for_process_ex(&g_cfg, proc_name, on_denylist);
+    bool allow = moji_should_preload_for_process(&g_cfg, proc_name);
     if (allow) {
         refresh_fonts_locked();
     }

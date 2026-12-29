@@ -31,7 +31,6 @@
     watchdogEnabled: true,
     gmsEnabled: false,
     loaderEnabled: true,
-    skipDenyList: true,
     loaderExtraLines: [],
     appliedPendingReboot: false,
     appliedCount: 0,
@@ -268,7 +267,6 @@
 
   function parseLoaderConf(raw) {
     state.loaderEnabled = true;
-    state.skipDenyList = true;
     const extras = [];
     raw.split(/\r?\n/).forEach((line) => {
       const t = line.trim();
@@ -277,8 +275,7 @@
         const v = t.slice(8).trim();
         state.loaderEnabled = v !== '0' && v !== 'false';
       } else if (t.startsWith('skip_denylist=')) {
-        const v = t.slice(14).trim();
-        state.skipDenyList = v !== '0' && v !== 'false';
+        return;
       } else if (!t.startsWith('#')) {
         extras.push(t);
       }
@@ -288,8 +285,7 @@
 
   async function writeLoaderConf() {
     const lines = [
-      'enabled=' + (state.loaderEnabled ? '1' : '0'),
-      'skip_denylist=' + (state.skipDenyList ? '1' : '0')
+      'enabled=' + (state.loaderEnabled ? '1' : '0')
     ];
     if (state.loaderExtraLines.some((l) => l.startsWith('mode='))) {
       lines.push(...state.loaderExtraLines);
@@ -580,8 +576,6 @@
 
     el('gmsToggle').checked = state.gmsEnabled;
     el('loaderToggle').checked = state.loaderEnabled;
-    el('skipDenyListRow').classList.toggle('hidden', !state.loaderEnabled);
-    el('skipDenyListToggle').checked = state.skipDenyList;
     el('watchdogToggle').checked = state.watchdogEnabled;
 
     const applyBtn = el('applyBtn');
@@ -1161,14 +1155,6 @@
         ? (state.loaderEnabled ? 'Font Preloader on' : 'Font Preloader off')
         : 'Could not save loader config');
       render();
-    });
-
-    el('skipDenyListToggle').addEventListener('change', async (e) => {
-      state.skipDenyList = e.target.checked;
-      const res = await writeLoaderConf();
-      showToast(res.errno === 0
-        ? (state.skipDenyList ? 'DenyListed apps skipped' : 'Preloading all apps')
-        : 'Could not save loader config');
     });
 
     el('watchdogToggle').addEventListener('change', async (e) => {

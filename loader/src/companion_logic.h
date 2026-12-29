@@ -22,7 +22,6 @@ enum moji_filter_mode {
 
 struct moji_loader_config {
     bool enabled;
-    bool skip_denylist;
     enum moji_filter_mode mode;
     size_t pkg_count;
     char pkgs[MOJI_MAX_FILTER_PKGS][MOJI_MAX_PKG_LEN];
@@ -30,7 +29,6 @@ struct moji_loader_config {
 
 static inline void moji_config_reset(struct moji_loader_config *cfg) {
     cfg->enabled = true;
-    cfg->skip_denylist = true;
     cfg->mode = MOJI_MODE_ALL;
     cfg->pkg_count = 0;
 }
@@ -107,8 +105,6 @@ static inline void moji_config_parse_line(struct moji_loader_config *cfg, const 
 
     if (strcmp(key, "enabled") == 0) {
         cfg->enabled = (strcmp(val, "0") != 0 && strcmp(val, "false") != 0);
-    } else if (strcmp(key, "skip_denylist") == 0) {
-        cfg->skip_denylist = (strcmp(val, "0") != 0 && strcmp(val, "false") != 0);
     } else if (strcmp(key, "mode") == 0) {
         if (strcmp(val, "denylist") == 0) {
             cfg->mode = MOJI_MODE_DENYLIST;
@@ -182,15 +178,12 @@ static inline bool moji_is_isolated_uid(int uid) {
     return app_id >= 90000 && app_id <= 99999;
 }
 
-static inline bool moji_should_preload_for_process_ex(const struct moji_loader_config *cfg, const char *proc_name, bool on_denylist) {
+static inline bool moji_should_preload_for_process(const struct moji_loader_config *cfg, const char *proc_name) {
     if (!cfg->enabled) {
         return false;
     }
     if (moji_is_critical_system_process(proc_name)) {
         return true;
-    }
-    if (cfg->skip_denylist && on_denylist) {
-        return false;
     }
     if (cfg->mode == MOJI_MODE_ALL) {
         return true;
@@ -204,10 +197,6 @@ static inline bool moji_should_preload_for_process_ex(const struct moji_loader_c
         return true;
     }
     return listed;
-}
-
-static inline bool moji_should_preload_for_process(const struct moji_loader_config *cfg, const char *proc_name) {
-    return moji_should_preload_for_process_ex(cfg, proc_name, false);
 }
 
 #endif
