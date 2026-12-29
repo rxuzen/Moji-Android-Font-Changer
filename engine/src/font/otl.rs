@@ -22,10 +22,7 @@ struct FeatureEntry {
     lookup_indices: Vec<u16>,
 }
 
-/// Freezes requested OpenType GSUB feature tags (e.g. `tnum`, `ss01`, `cv01`, `zero`, `lnum`)
-/// by promoting their lookup indices into the always-on `calt` feature attached to every
-/// Script/LangSys. Rebuilds `ScriptList` and `FeatureList` cleanly while preserving `LookupList`
-/// (and GSUB v1.1 `FeatureVariations` with remapped feature indices) byte-for-byte.
+/// Promotes requested GSUB feature lookups into always-on `calt`, remapping `FeatureVariations`.
 pub fn freeze_otl_features(font: &mut SfntFont, tags: &[String]) -> Result<bool> {
     let target_tags: BTreeSet<[u8; 4]> = tags
         .iter()
@@ -71,7 +68,6 @@ pub fn freeze_otl_features(font: &mut SfntFont, tags: &[String]) -> Result<bool>
     let mut scripts = parse_script_list(&gsub, script_list_off)?;
     let mut features = parse_feature_list(&gsub, feature_list_off)?;
 
-    // Collect deduplicated lookup indices from all matching requested feature tags.
     let mut lookups_to_freeze = BTreeSet::new();
     for feat in &features {
         if target_tags.contains(&feat.tag) {
@@ -85,7 +81,7 @@ pub fn freeze_otl_features(font: &mut SfntFont, tags: &[String]) -> Result<bool>
         return Ok(false);
     }
 
-    // Locate or create `calt` feature (always active by default in HarfBuzz / Skia / Minikin).
+    // `calt` is enabled by default in HarfBuzz / Skia / Minikin.
     let calt_tag = *b"calt";
     let (calt_index, index_remap) = if let Some(idx) = features.iter().position(|f| f.tag == calt_tag) {
         let feat = &mut features[idx];
@@ -98,7 +94,7 @@ pub fn freeze_otl_features(font: &mut SfntFont, tags: &[String]) -> Result<bool>
         feat.lookup_indices = combined.into_iter().collect();
         (idx as u16, None)
     } else {
-        // Insert `calt` in sorted tag order (OpenType spec requires FeatureRecords sorted by tag).
+        // FeatureRecords must stay sorted by tag.
         let insert_pos = features
             .iter()
             .position(|f| f.tag > calt_tag)
@@ -119,7 +115,6 @@ pub fn freeze_otl_features(font: &mut SfntFont, tags: &[String]) -> Result<bool>
         (insert_pos as u16, Some(remap))
     };
 
-    // Update all Script/LangSys feature index references and attach `calt_index`.
     for script in &mut scripts {
         if let Some(ref mut ls) = script.default_lang_sys {
             remap_and_attach(ls, calt_index, index_remap.as_ref());
@@ -129,8 +124,6 @@ pub fn freeze_otl_features(font: &mut SfntFont, tags: &[String]) -> Result<bool>
         }
     }
 
-    // Preserve LookupList (and FeatureVariations if present) byte-for-byte,
-    // computing exact section bounds regardless of original table ordering.
     let mut section_starts = vec![script_list_off, feature_list_off, lookup_list_off, gsub.len()];
     if let Some(fv) = feature_variations_off {
         section_starts.push(fv);
@@ -154,7 +147,6 @@ pub fn freeze_otl_features(font: &mut SfntFont, tags: &[String]) -> Result<bool>
         .filter(|&fv| fv < gsub.len())
         .map(|fv| gsub[fv..next_bound(fv)].to_vec());
 
-    // If FeatureVariations is present and we shifted feature indices, remap its FeatureIndex fields.
     if let (Some(ref mut fv_buf), Some(ref remap)) = (&mut feature_variations_bytes, &index_remap) {
         remap_feature_variations(fv_buf, remap)?;
     }
@@ -343,9 +335,7 @@ fn serialize_feature_list(features: &[FeatureEntry]) -> Result<Vec<u8>> {
         out[rec..rec + 4].copy_from_slice(&f.tag);
         write_u16(&mut out, rec + 4, f_off as u16);
 
-        // Do not emit dangling featureParamsOffset values into a rebuilt FeatureList;
-        // Android/HarfBuzz does not require UI feature parameter subtables and NULL (0)
-        // is valid per OpenType spec.
+        // NULL featureParamsOffset (0) avoids dangling offsets in rebuilt FeatureList.
         out.resize(f_off + 4 + f.lookup_indices.len() * 2, 0);
         write_u16(&mut out, f_off, 0);
         write_u16(&mut out, f_off + 2, f.lookup_indices.len() as u16);

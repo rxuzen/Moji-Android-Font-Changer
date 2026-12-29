@@ -1,6 +1,5 @@
 #!/system/bin/sh
-# Moji Font Engine — Stage 1 boot-crash watchdog
-# Safety contract: NO setprop, NO sleep/wait, NO network. Runs in <50ms.
+# Stage 1 boot watchdog: no setprop, sleep, or network.
 
 MODDIR=${0%/*}
 STATE_DIR="/data/adb/font_engine"
@@ -8,8 +7,14 @@ STATE_FILE="$STATE_DIR/watchdog.state"
 TRIPPED_FILE="$STATE_DIR/watchdog.tripped"
 LOG_FILE="$MODDIR/module.log"
 
-[ -f "$STATE_FILE" ] || exit 0
 [ -f "$MODDIR/disable" ] && exit 0
+
+# Fix overlay modes before mount (0755 dirs, 0644 files).
+for part in system product; do
+  [ -d "$MODDIR/$part" ] && chmod -R u=rwX,go=rX "$MODDIR/$part" 2>/dev/null
+done
+
+[ -f "$STATE_FILE" ] || exit 0
 
 WATCHDOG_ENABLED=1
 BOOT_FAILS=0

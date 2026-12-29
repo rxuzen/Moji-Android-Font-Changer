@@ -13,10 +13,7 @@ pub struct FallbackPatchOptions {
     pub patch_oneui_sec_num: bool,
 }
 
-/// Patches Android 15/16+ `/system/etc/font_fallback.xml` (and OneUI `fonts_additional.xml`).
-/// Preserves every script/language fallback family and alias untouched, and appends an unnamed
-/// fallback `<family>` referencing stock `Roboto-Regular.ttf` if `sans-serif` was replaced so
-/// missing glyphs never render as tofu boxes.
+/// Patches `font_fallback.xml` (and OneUI `fonts_additional.xml`), keeping a stock Roboto fallback.
 pub fn patch_font_fallback_xml(
     xml: &str,
     fonts: &ResolvedFontSet,
@@ -38,7 +35,6 @@ pub fn patch_font_fallback_xml(
                 let name = attr_value(e, b"name");
                 let lang = attr_value(e, b"lang");
 
-                // Insert unnamed stock fallback right before the first `lang=` family if sans was replaced.
                 if replaced_sans && !stock_fallback_inserted && lang.is_some() {
                     let info = stock_sans_font
                         .clone()

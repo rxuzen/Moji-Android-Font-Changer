@@ -53,7 +53,6 @@ def verify_stealth_elf(llvm_bin: Path, so_path: Path, abi: str) -> None:
     nm = str(llvm_bin / f"llvm-nm{ext}")
     readelf = str(llvm_bin / f"llvm-readelf{ext}")
 
-    # 1. Verify ONLY the 2 Zygisk entry symbols are exported
     nm_out = run([nm, "-D", "--defined-only", str(so_path)])
     exported = set()
     for line in nm_out.splitlines():
@@ -65,7 +64,6 @@ def verify_stealth_elf(llvm_bin: Path, so_path: Path, abi: str) -> None:
             f"{abi}: unexpected exported symbols {sorted(exported)} (expected {sorted(EXPECTED_EXPORTS)})"
         )
 
-    # 2. Verify zero libc++/libstdc++ dependencies
     dyn_out = run([readelf, "-d", str(so_path)])
     needed = set()
     for line in dyn_out.splitlines():
@@ -76,7 +74,6 @@ def verify_stealth_elf(llvm_bin: Path, so_path: Path, abi: str) -> None:
     if disallowed:
         raise RuntimeError(f"{abi}: disallowed dynamic dependencies {sorted(disallowed)}")
 
-    # 3. Verify 16KB ELF LOAD segment alignment (Android 15/16+)
     ph_out = run([readelf, "-l", str(so_path)])
     load_aligns = []
     lines = ph_out.splitlines()
@@ -95,7 +92,6 @@ def verify_stealth_elf(llvm_bin: Path, so_path: Path, abi: str) -> None:
         if int(align, 16) < 0x4000:
             raise RuntimeError(f"{abi}: LOAD segment alignment {align} < 0x4000 (16KB)")
 
-    # 4. Verify no app-side debug log strings leaked into release binary
     raw_bytes = so_path.read_bytes()
     for forbidden in FORBIDDEN_APP_STRINGS:
         if forbidden in raw_bytes:

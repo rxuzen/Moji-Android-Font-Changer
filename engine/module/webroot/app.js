@@ -32,9 +32,7 @@
     },
     explorerTarget: 'sans',
     explorerDir: SLOTS.sans.defaultDir,
-    weightBoost: 0,
-    lineHeight: 1.0,
-    otlFeatures: new Set(['liga', 'calt', 'kern']),
+    weight: 400,
     smartOneUiMode: true,
     replaceSecNum: false,
     autoTnumSecNum: true,
@@ -155,19 +153,15 @@
       return m ? m[1] : null;
     };
 
-    const lh = numMatch('line_height');
-    if (lh !== null && !Number.isNaN(lh)) {
-      state.lineHeight = Math.min(1.4, Math.max(0.8, Math.round(lh * 20) / 20));
-    }
     const wght = numMatch('wght');
     if (wght !== null && !Number.isNaN(wght)) {
-      const boost = Math.round((wght - 400) / 25) * 25;
-      state.weightBoost = Math.min(200, Math.max(0, boost));
-    }
-    const otlM = raw.match(/^\s*otl_features\s*=\s*\[([^\]]*)\]/m);
-    if (otlM) {
-      const tags = (otlM[1].match(/"([^"]+)"/g) || []).map((x) => x.replace(/"/g, ''));
-      state.otlFeatures = new Set(tags);
+      if (wght >= 600) state.weight = 700;
+      else if (wght >= 450) state.weight = 500;
+      else state.weight = 400;
+    } else if (boolMatch('bold_text') === true) {
+      state.weight = 500;
+    } else {
+      state.weight = 400;
     }
 
     const smart = boolMatch('smart_oneui_mode');
@@ -197,23 +191,19 @@
   }
 
   function buildConfigToml() {
-    const otlList = Array.from(state.otlFeatures)
-      .sort()
-      .map((t) => '"' + t + '"')
-      .join(', ');
     const lines = [
       'schema_version = 1',
       'profile_name = "Moji WebUI"',
       '',
       '[processing]',
-      'line_height = ' + state.lineHeight.toFixed(2),
-      'otl_features = [' + otlList + ']',
+      'line_height = 1.00',
+      'otl_features = []',
       'normalize_vf_defaults = true',
-      'bold_text = ' + (state.weightBoost >= 100 ? 'true' : 'false'),
+      'bold_text = ' + (state.weight >= 500 ? 'true' : 'false'),
       'ttc_spoof = false'
     ];
-    if (state.weightBoost > 0) {
-      lines.push('', '[processing.vf_default_axes]', 'wght = ' + (400 + state.weightBoost).toFixed(2));
+    if (state.weight > 400) {
+      lines.push('', '[processing.vf_default_axes]', 'wght = ' + state.weight.toFixed(2));
     }
     lines.push(
       '',
@@ -464,17 +454,8 @@
       clearEl.classList.toggle('hidden', !slot.hasFonts);
     });
 
-    el('weightValue').textContent = '+' + state.weightBoost;
-    el('weightSlider').value = String(state.weightBoost);
     el('weightPresets').querySelectorAll('.seg-btn').forEach((b) => {
-      b.classList.toggle('active', Number(b.dataset.weight) === state.weightBoost);
-    });
-
-    el('lineHeightValue').textContent = state.lineHeight.toFixed(2) + 'x';
-    el('lineHeightSlider').value = state.lineHeight.toFixed(2);
-
-    el('otlChips').querySelectorAll('.chip').forEach((c) => {
-      c.classList.toggle('active', state.otlFeatures.has(c.dataset.otl));
+      b.classList.toggle('active', Number(b.dataset.weight) === state.weight);
     });
 
     el('oneuiSection').classList.toggle('hidden', !state.isOneUi);
@@ -589,26 +570,7 @@
     el('weightPresets').addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
-      state.weightBoost = Number(btn.dataset.weight) || 0;
-      render();
-    });
-
-    el('weightSlider').addEventListener('input', (e) => {
-      state.weightBoost = Number(e.target.value) || 0;
-      render();
-    });
-
-    el('lineHeightSlider').addEventListener('input', (e) => {
-      state.lineHeight = parseFloat(e.target.value) || 1.0;
-      render();
-    });
-
-    el('otlChips').addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      const tag = chip.dataset.otl;
-      if (state.otlFeatures.has(tag)) state.otlFeatures.delete(tag);
-      else state.otlFeatures.add(tag);
+      state.weight = Number(btn.dataset.weight) || 400;
       render();
     });
 

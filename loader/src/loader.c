@@ -1,13 +1,4 @@
-/*
- * Moji FontLoader — Stealth pure-C11 Zygisk preloader.
- *
- * Design:
- * - Zero PLT or JNI hooks (zero inline/GOT modifications).
- * - Immediately sets DLCLOSE_MODULE_LIBRARY so zero mappings linger in /proc/self/maps.
- * - Preloads active custom fonts before DenyList / KernelSU umount tears down overlays.
- * - Skips isolated sandbox processes (UID app_id 90000..99999) and child zygotes.
- * - Zero app-process logcat output in release builds; strictly clears any JNI exception.
- */
+/* Preloads active custom fonts before umount without hooks; dlcloses immediately. */
 
 #include "companion_logic.h"
 #include "protocol.h"
@@ -43,7 +34,6 @@ static jmethodID resolve_warmup_method(JNIEnv *env, jclass *out_cls) {
     jmethodID mid = (*env)->GetStaticMethodID(env, cls, "nativeWarmUpCache", "(Ljava/lang/String;)V");
     if (!mid) {
         clear_jni_exception(env);
-        /* Fallback for potential future Android framework method signatures. */
         mid = (*env)->GetStaticMethodID(env, cls, "preloadFontFile", "(Ljava/lang/String;)V");
         if (!mid) {
             clear_jni_exception(env);

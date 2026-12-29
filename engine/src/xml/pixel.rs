@@ -8,12 +8,7 @@ use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::io::Cursor;
 
-/// Patches AOSP / Pixel `/product/etc/fonts_customization.xml` covering:
-/// - `google-sans`, `google-sans-medium`, `google-sans-bold`
-/// - `google-sans-text*`
-/// - `<family-list name="google-sans-flex">`
-/// - All `variable-{display,headline,title,label,body}-*` & `*-emphasized*` families (preserving stock weights)
-/// - Optional Lock Screen Clock (`google-sans-clock`, `google-sans-flex-clock`)
+/// Patches `/product/etc/fonts_customization.xml` for Pixel/AOSP presets and clock families.
 pub fn patch_fonts_customization_xml(
     xml: &str,
     fonts: &ResolvedFontSet,
@@ -87,7 +82,7 @@ pub fn patch_fonts_customization_xml(
                 writer.write_event(Event::Start(e.clone()))?;
             }
             Event::Empty(ref e) if e.name().as_ref() == b"alias" => {
-                // Sanitize broken stock self-referencing aliases (e.g. name="lustria" to="lustria").
+                // Drop self-referencing stock aliases.
                 let name = attr_value(e, b"name").unwrap_or_default();
                 let to = attr_value(e, b"to").unwrap_or_default();
                 if !name.is_empty() && name == to {
@@ -103,8 +98,6 @@ pub fn patch_fonts_customization_xml(
     finalize_xml(writer)
 }
 
-/// Collects unique `(weight, is_italic)` pairs from a stock `<family>` in order,
-/// consuming events up to its matching `</family>`.
 fn collect_stock_family_entries(
     reader: &mut Reader<&[u8]>,
     buf: &mut Vec<u8>,
@@ -248,8 +241,6 @@ fn write_single_style_family(
             font_el.push_attribute(("style", if is_italic { "italic" } else { "normal" }));
             writer.write_event(Event::Start(font_el))?;
             writer.write_event(Event::Text(BytesText::new(file)))?;
-            // Preserve stock XML weight attribute so Android matches bold/semibold entries,
-            // applying any configured weight boost while clamping to 100..900.
             write_axis(writer, "wght", fam.effective_wght(weight.min(900)))?;
             if is_italic && *has_ital_axis && italic_file.is_none() {
                 write_axis(writer, "ital", 1.0)?;

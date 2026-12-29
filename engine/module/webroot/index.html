@@ -103,45 +103,12 @@
       </section>
 
       <section class="section">
-        <div class="section-label">Tuning</div>
-        <div class="card card-pad stack-md">
-          <div>
-            <div class="field-head">
-              <span class="row-title">Weight Boost</span>
-              <span id="weightValue" class="mono-accent">+0</span>
-            </div>
-            <div class="connected-group" id="weightPresets" role="group" aria-label="Weight boost presets">
-              <button type="button" class="seg-btn active" data-weight="0">Normal</button>
-              <button type="button" class="seg-btn" data-weight="50">Medium</button>
-              <button type="button" class="seg-btn" data-weight="100">Semi</button>
-              <button type="button" class="seg-btn" data-weight="150">Bold</button>
-            </div>
-            <input id="weightSlider" class="slider" type="range" min="0" max="200" step="25" value="0" />
-          </div>
-
-          <div class="divider"></div>
-
-          <div>
-            <div class="field-head">
-              <span class="row-title">Line Height</span>
-              <span id="lineHeightValue" class="mono-accent">1.00x</span>
-            </div>
-            <input id="lineHeightSlider" class="slider" type="range" min="0.80" max="1.40" step="0.05" value="1.00" />
-          </div>
-
-          <div class="divider"></div>
-
-          <div>
-            <div class="field-head">
-              <span class="row-title">OpenType Features</span>
-            </div>
-            <div id="otlChips" class="chip-row">
-              <button type="button" class="chip active" data-otl="liga">Liga</button>
-              <button type="button" class="chip active" data-otl="calt">Alt</button>
-              <button type="button" class="chip active" data-otl="kern">Kern</button>
-              <button type="button" class="chip" data-otl="tnum">Tabular</button>
-              <button type="button" class="chip" data-otl="zero">Zero</button>
-            </div>
+        <div class="section-label">Weight</div>
+        <div class="card card-pad">
+          <div class="connected-group" id="weightPresets" role="group" aria-label="Font weight">
+            <button type="button" class="seg-btn active" data-weight="400">Normal</button>
+            <button type="button" class="seg-btn" data-weight="500">Medium</button>
+            <button type="button" class="seg-btn" data-weight="700">Bold</button>
           </div>
         </div>
       </section>
@@ -287,7 +254,6 @@
     </main>
   </div>
 
-  <!-- Built-in Font Explorer Modal (mirrors Moji App File Explorer) -->
   <div id="explorerModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="explorerTitle">
     <div class="modal-backdrop" id="explorerBackdrop"></div>
     <div class="modal-sheet">

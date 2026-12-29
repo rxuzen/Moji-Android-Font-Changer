@@ -1,10 +1,7 @@
 #ifndef MOJI_COMPANION_LOGIC_H
 #define MOJI_COMPANION_LOGIC_H
 
-/*
- * Pure C11 config parsing, font path filtering, and per-app decision logic.
- * Zero Android/POSIX dependencies so it can be unit-tested natively on any host.
- */
+/* Pure C11 config/filtering helpers (host-testable, no POSIX deps). */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -195,11 +192,11 @@ static inline bool moji_should_preload_for_process(const struct moji_loader_conf
     if (cfg->mode == MOJI_MODE_DENYLIST) {
         return !listed;
     }
-    /* MOJI_MODE_ALLOWLIST: empty list fails safe to preload all so nothing crashes before umount. */
+    /* Empty allowlist fails safe to preload all. */
     if (cfg->pkg_count == 0) {
         return true;
     }
     return listed;
 }
 
-#endif /* MOJI_COMPANION_LOGIC_H */
+#endif

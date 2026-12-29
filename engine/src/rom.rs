@@ -43,8 +43,6 @@ pub struct RomEnvironment {
 }
 
 impl RomEnvironment {
-    /// Detects the environment against a given `system_root` (pass `/` on Android, or a mock
-    /// directory during offline host tests).
     pub fn detect(system_root: &Path, probe_props: bool) -> Self {
         let font_fallback_rel = "system/etc/font_fallback.xml";
         let fonts_rel = "system/etc/fonts.xml";
@@ -174,7 +172,7 @@ fn getprop(key: &str) -> Option<String> {
 }
 
 fn detect_root_stack() -> (RootManager, bool, Option<String>, bool, bool) {
-    // IMPORTANT: KSU and APatch fake MAGISK_VER_CODE; check KSU and APATCH first!
+    // KSU and APatch fake MAGISK_VER_CODE, so check them first.
     let ksu_env = std::env::var("KSU").ok().as_deref() == Some("true");
     let apatch_env = std::env::var("APATCH").ok().as_deref() == Some("true");
 

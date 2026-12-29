@@ -1,5 +1,4 @@
 #!/system/bin/sh
-# Moji Font Engine — clean uninstall restoring saved GMS component states
 STATE_DIR="/data/adb/font_engine"
 GMS_BACKUP="$STATE_DIR/backup/gms_state.txt"
 

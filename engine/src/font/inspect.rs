@@ -50,18 +50,8 @@ pub struct FontMetadata {
     pub otl_features: Vec<String>,
     pub metrics: FontMetrics,
     pub recommended_slot: FontSlot,
-    pub cfi_hint_applied: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CfiHint {
-    pub slot: FontSlot,
-    pub weight: u16,
-    pub italic: bool,
-    pub is_variable: bool,
-}
-
-/// Inspects all font faces inside TTF/OTF/TTC bytes.
 pub fn inspect_font_bytes(
     bytes: &[u8],
     source_name: &str,
@@ -101,9 +91,9 @@ fn extract_face_metadata(
     let postscript_name = read_name(face, name_id::POST_SCRIPT_NAME);
     let version = read_name(face, name_id::VERSION);
 
-    let mut weight_class = face.weight().to_number();
+    let weight_class = face.weight().to_number();
     let width_class = face.width().to_number();
-    let mut is_italic = face.is_italic() || face.is_oblique();
+    let is_italic = face.is_italic() || face.is_oblique();
     let is_monospace = face.is_monospaced();
 
     let name_lower = format!("{} {} {}", family_name, subfamily_name, source_name).to_lowercase();
@@ -125,7 +115,7 @@ fn extract_face_metadata(
         })
         .collect();
 
-    let named_instances = Vec::new(); // Reserved for extended fvar instance parsing if needed.
+    let named_instances = Vec::new();
 
     let mut otl_set = BTreeSet::new();
     if let Some(gsub) = face.tables().gsub {
@@ -142,8 +132,7 @@ fn extract_face_metadata(
         || raw.table(Tag::from_bytes(b"SVG ")).is_some()
         || name_lower.contains("emoji");
 
-    let mut cfi_hint_applied = false;
-    let mut recommended_slot = if is_emoji {
+    let recommended_slot = if is_emoji {
         FontSlot::Emoji
     } else if is_monospace {
         if name_lower.contains("serif") || name_lower.contains("cutive") {
@@ -158,18 +147,6 @@ fn extract_face_metadata(
     } else {
         FontSlot::SansSerif
     };
-
-    // Legacy OhMyFont / CFI filename compatibility hints (used only as fallback/override).
-    if let Some(hint) = cfi_filename_hint(source_name) {
-        recommended_slot = hint.slot;
-        if !is_variable && weight_class == 400 && hint.weight != 400 {
-            weight_class = hint.weight;
-        }
-        if hint.italic {
-            is_italic = true;
-        }
-        cfi_hint_applied = true;
-    }
 
     let metrics = FontMetrics {
         units_per_em: face.units_per_em(),
@@ -199,7 +176,6 @@ fn extract_face_metadata(
         otl_features,
         metrics,
         recommended_slot,
-        cfi_hint_applied,
     }
 }
 
@@ -231,60 +207,6 @@ fn is_serif_name(lower: &str) -> bool {
         || lower.contains("times")
         || lower.contains("literata")
         || lower.contains("source serif")
-}
-
-/// Recognizes OhMyFont / Custom Font Installer short filenames (`ur.ttf`, `ss.ttf`, `mr.ttf`, `e.ttf`, etc.).
-pub fn cfi_filename_hint(filename: &str) -> Option<CfiHint> {
-    let base = strip_ext(filename).to_ascii_lowercase();
-    match base.as_str() {
-        "ss" => return Some(CfiHint { slot: FontSlot::SansSerif, weight: 400, italic: false, is_variable: true }),
-        "ssi" => return Some(CfiHint { slot: FontSlot::SansSerif, weight: 400, italic: true, is_variable: true }),
-        "ms" => return Some(CfiHint { slot: FontSlot::Monospace, weight: 400, italic: false, is_variable: true }),
-        "msi" => return Some(CfiHint { slot: FontSlot::Monospace, weight: 400, italic: true, is_variable: true }),
-        "ser" => return Some(CfiHint { slot: FontSlot::Serif, weight: 400, italic: false, is_variable: true }),
-        "seri" => return Some(CfiHint { slot: FontSlot::Serif, weight: 400, italic: true, is_variable: true }),
-        "srm" => return Some(CfiHint { slot: FontSlot::SerifMonospace, weight: 400, italic: false, is_variable: true }),
-        "srmi" => return Some(CfiHint { slot: FontSlot::SerifMonospace, weight: 400, italic: true, is_variable: true }),
-        "e" => return Some(CfiHint { slot: FontSlot::Emoji, weight: 400, italic: false, is_variable: false }),
-        "lsc" => return Some(CfiHint { slot: FontSlot::LockscreenClock, weight: 400, italic: false, is_variable: false }),
-        _ => {}
-    }
-
-    if base.len() < 2 || base.len() > 3 {
-        return None;
-    }
-    let (prefix, suffix) = base.split_at(1);
-    let (slot, italic) = match prefix {
-        "u" => (FontSlot::SansSerif, false),
-        "i" => (FontSlot::SansSerif, true),
-        "c" => (FontSlot::SansSerifCondensed, false),
-        "d" => (FontSlot::SansSerifCondensed, true),
-        "m" => (FontSlot::Monospace, false),
-        "n" => (FontSlot::Monospace, true),
-        "s" => (FontSlot::Serif, false),
-        "t" => (FontSlot::Serif, true),
-        "o" => (FontSlot::SerifMonospace, false),
-        "p" => (FontSlot::SerifMonospace, true),
-        _ => return None,
-    };
-    let weight = match suffix {
-        "t" => 100,
-        "el" => 200,
-        "l" => 300,
-        "r" => 400,
-        "m" => 500,
-        "sb" => 600,
-        "b" => 700,
-        "eb" => 800,
-        "bl" => 900,
-        _ => return None,
-    };
-    Some(CfiHint {
-        slot,
-        weight,
-        italic,
-        is_variable: false,
-    })
 }
 
 pub fn strip_ext(name: &str) -> &str {

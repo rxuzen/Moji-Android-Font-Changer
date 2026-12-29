@@ -1,9 +1,6 @@
 use crate::font::sfnt::{pad4, sfnt_search_params, table_checksum, write_u16, write_u32, SfntFont};
 use anyhow::{bail, Result};
 
-/// Builds a valid OpenType Font Collection (`.ttc` v1.0) from one or more SFNT fonts.
-/// Each face gets its own offset table with recomputed table offsets and `head.checkSumAdjustment`,
-/// enabling optional Roboto/system TTC spoofing without AFDKO/otf2otc.
 pub fn build_ttc(font_bytes_list: &[Vec<u8>]) -> Result<Vec<u8>> {
     if font_bytes_list.is_empty() {
         bail!("Cannot build TTC from empty font list");
@@ -17,7 +14,6 @@ pub fn build_ttc(font_bytes_list: &[Vec<u8>]) -> Result<Vec<u8>> {
     }
 
     let num_fonts = fonts.len();
-    // TTC Header v1.0: tag(4) + major(2) + minor(2) + numFonts(4) + offsetTable[numFonts](4*N)
     let ttc_header_size = 12 + num_fonts * 4;
 
     let mut face_header_offsets = Vec::with_capacity(num_fonts);

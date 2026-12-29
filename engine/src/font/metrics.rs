@@ -2,8 +2,7 @@ use crate::font::sfnt::{f32_to_fixed, fixed_to_f32, read_i16, read_i32, read_u16
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
 
-/// Scales `hhea` and `OS/2` vertical line-height metrics proportionally while preserving
-/// baseline alignment. `factor` is clamped to `0.5..=2.0`.
+/// Scales `hhea` and `OS/2` vertical metrics; `factor` is clamped to `0.5..=2.0`.
 pub fn scale_line_height(font: &mut SfntFont, factor: f32) -> Result<bool> {
     let factor = factor.clamp(0.5, 2.0);
     if (factor - 1.0).abs() < 0.001 {
@@ -25,8 +24,6 @@ pub fn scale_line_height(font: &mut SfntFont, factor: f32) -> Result<bool> {
     }
 
     if let Some(os2) = font.get_mut(b"OS/2") {
-        // OS/2 v0+ has sTypoAscender(68), sTypoDescender(70), sTypoLineGap(72),
-        // usWinAscent(74), usWinDescent(76).
         if os2.len() >= 78 {
             let typo_asc = read_i16(os2, 68)?;
             let typo_desc = read_i16(os2, 70)?;
@@ -45,8 +42,7 @@ pub fn scale_line_height(font: &mut SfntFont, factor: f32) -> Result<bool> {
     Ok(changed)
 }
 
-/// Patches variable-font `fvar` default axis coordinates and optionally normalizes
-/// `OS/2.usWeightClass` to 400 (replaces OMF's `fontfix`).
+/// Patches `fvar` defaults and optionally normalizes `OS/2.usWeightClass` to 400.
 pub fn patch_vf_defaults(
     font: &mut SfntFont,
     axis_overrides: &BTreeMap<String, f32>,

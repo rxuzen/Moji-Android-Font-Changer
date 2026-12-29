@@ -21,3 +21,6 @@ desktop.ini
 *.iml
 __pycache__/
 *.pyc
+
+# Local test font archives/files
+test-fonts/

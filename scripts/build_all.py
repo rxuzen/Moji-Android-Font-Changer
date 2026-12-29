@@ -153,7 +153,6 @@ def main() -> None:
 
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Host tests & lint
     if not args.skip_tests:
         print("=== [1/4] Running FontEngine (Rust) & FontLoader (C11) host tests ===")
         run_with_vsdev_if_windows(
@@ -162,7 +161,6 @@ def main() -> None:
         )
         run_fontloader_host_tests()
 
-    # 2. Cross-compile FontEngine for Android ABIs
     print("=== [2/4] Cross-compiling FontEngine for Android ===")
     linker_env = {}
     for abi, (target, clang_name) in RUST_TARGETS.items():
@@ -186,7 +184,6 @@ def main() -> None:
             shutil.copy2(src_bin, app_so)
         print(f"  [staged] {abi}: {src_bin.stat().st_size} bytes")
 
-    # 3. Build & stealth-verify pure C11 FontLoader directly into unified FontEngine module
     print("=== [3/4] Building & verifying FontLoader (pure C11 Zygisk) ===")
     run(
         [
@@ -198,7 +195,6 @@ def main() -> None:
         cwd=FONT_LOADER_DIR,
     )
 
-    # 4. Syntax-check shell scripts & package validated unified module ZIP
     print("=== [4/4] Validating & packaging unified font_engine module ===")
     check_shell_scripts(FONT_ENGINE_DIR / "module")
 

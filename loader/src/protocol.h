@@ -75,4 +75,4 @@ static inline bool moji_write_exact(int fd, const void *buf, size_t len) {
     return true;
 }
 
-#endif /* MOJI_PROTOCOL_H */
+#endif

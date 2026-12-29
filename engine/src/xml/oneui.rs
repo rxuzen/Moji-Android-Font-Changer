@@ -4,10 +4,6 @@ use crate::xml::legacy::patch_legacy_fonts_xml;
 use crate::xml::ResolvedFontSet;
 use anyhow::Result;
 
-/// Builds `FallbackPatchOptions` from Smart OneUI configuration.
-/// In Smart OneUI Mode, `sans-serif`, `sec`, and `sec-no-flip` (`OneUISans-VF.ttf`) are
-/// replaced cohesively, while `sec-num` / `sec-num-fixed` (`SECNum*-VF.ttf`) remain stock
-/// unless explicitly opted in.
 pub fn oneui_patch_options(cfg: &OneUiConfig) -> FallbackPatchOptions {
     FallbackPatchOptions {
         patch_oneui_sec: cfg.smart_oneui_mode,

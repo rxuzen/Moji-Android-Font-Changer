@@ -1,5 +1,4 @@
 #!/system/bin/sh
-# Moji Engine installer - cross-root safe (KernelSU / APatch / Magisk)
 
 if [ -z "$API" ]; then
   API=$(getprop ro.build.version.sdk 2>/dev/null)
@@ -7,7 +6,7 @@ fi
 [ -z "$API" ] && API=0
 [ "$API" -lt 29 ] && abort "! Requires Android 10 (API 29+)."
 
-# Detect root manager (KSU and APatch fake MAGISK_VER_CODE, so test them first)
+# Check KSU/APatch first; they fake MAGISK_VER_CODE.
 if [ "$KSU" = "true" ]; then
   ROOT_MGR="KernelSU"
 elif [ "$APATCH" = "true" ]; then
@@ -18,7 +17,6 @@ else
   ROOT_MGR="Unknown"
 fi
 
-# Detect active mount metamodule on KernelSU / APatch
 HAS_META=0
 META_NAME="Native"
 if [ "$ROOT_MGR" = "KernelSU" ] || [ "$ROOT_MGR" = "APatch" ]; then
@@ -47,7 +45,6 @@ if [ "$ROOT_MGR" = "KernelSU" ] || [ "$ROOT_MGR" = "APatch" ]; then
   done
 fi
 
-# Select ABI binary and Zygisk loader ABIs
 case "$ARCH" in
   arm64)
     ABI_NAME="arm64-v8a"
@@ -71,7 +68,7 @@ case "$ARCH" in
 esac
 
 MOD_VER=$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null | head -n 1)
-[ -z "$MOD_VER" ] && MOD_VER="v1.0.0"
+[ -z "$MOD_VER" ] && MOD_VER="v1.0.1"
 
 ui_print ""
 ui_print "----------------------------------"
@@ -96,7 +93,6 @@ fi
 rm -rf "$MODPATH/bin/arm64-v8a" "$MODPATH/bin/armeabi-v7a" "$MODPATH/bin/x86_64" "$MODPATH/bin/x86"
 [ -f "$MODPATH/bin/font-engine" ] || abort "! Missing binary for $ABI_NAME."
 
-# Install bundled Zygisk FontLoader (pure C11, zero-hook, instant dlclose)
 LOADER_ABIS=""
 install_loader_so() {
   ABI="$1"
@@ -135,7 +131,6 @@ if [ -d "$MODPATH/lib" ]; then
   rm -rf "$MODPATH/lib"
 fi
 
-# Initialize root-only runtime state directory and user-visible /sdcard/Moji workspace
 STATE_DIR="/data/adb/font_engine"
 mkdir -p "$STATE_DIR/profiles" "$STATE_DIR/backup" "$STATE_DIR/logs"
 chmod 0700 "$STATE_DIR"
@@ -171,20 +166,16 @@ EOF
   chmod 0600 "$STATE_DIR/loader.conf"
 fi
 
-# Retire legacy standalone font_loader module so two loaders never run together
 if [ -d /data/adb/modules/font_loader ] && [ ! -f /data/adb/modules/font_loader/remove ]; then
   : > /data/adb/modules/font_loader/remove
   ui_print "  Cleanup  : Legacy loader removed"
 fi
 
-# Set permissions before running engine
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/bin/font-engine" 0 2000 0755
 
-# Clear any previous tripped marker on explicit reinstall/upgrade
 rm -f "$STATE_DIR/watchdog.tripped" "$STATE_DIR/.autoreboot_once"
 
-# Preserve existing font overlay on module upgrade when ZIP has no bundled fonts
 OLD_MOD="/data/adb/modules/font_engine"
 OVERLAY_STATE="Ready (use WebUI)"
 if [ ! -d "$MODPATH/system/fonts" ] && [ ! -d "$MODPATH/system/product/fonts" ] && [ ! -d "$MODPATH/product/fonts" ]; then
@@ -206,12 +197,11 @@ else
   OVERLAY_STATE="Bundled in ZIP"
 fi
 
-# On KernelSU/APatch with a metamodule, relocate system/product -> product
+# KSU/APatch metamodules require top-level product/.
 if [ "$HAS_META" = "1" ] && [ -d "$MODPATH/system/product" ] && [ ! -d "$MODPATH/product" ]; then
   mv "$MODPATH/system/product" "$MODPATH/product"
 fi
 
-# Refresh preload.list or apply staged fonts
 PRELOAD_COUNT=0
 if [ -d "$MODPATH/system/fonts" ] || [ -d "$MODPATH/system/product/fonts" ] || [ -d "$MODPATH/product/fonts" ]; then
   : > "$STATE_DIR/preload.list"
@@ -240,7 +230,6 @@ else
   : > "$STATE_DIR/preload.list"
 fi
 
-# Preserve SELinux labels (critical for Android 16/17 font_fallback.xml & meta-overlayfs)
 copy_selinux_ctx() {
   REF="$1"
   DST="$2"
@@ -259,6 +248,7 @@ copy_selinux_ctx() {
 
 for part in system product; do
   if [ -d "$MODPATH/$part" ]; then
+    set_perm_recursive "$MODPATH/$part" 0 0 0755 0644
     chcon -R u:object_r:system_file:s0 "$MODPATH/$part" 2>/dev/null || true
   fi
 done

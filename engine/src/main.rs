@@ -14,11 +14,10 @@ use std::path::{Path, PathBuf};
 #[derive(Parser)]
 #[command(
     name = "font-engine",
-    version = "1.0.0",
+    version = "1.0.1",
     about = "Moji Font Engine - pure-Rust AOSP/Pixel & OneUI font engine"
 )]
 struct Cli {
-    /// Emit structured JSON output for the Moji app and automation.
     #[arg(long, global = true)]
     json: bool,
 
@@ -28,13 +27,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Inspect TTF, OTF, TTC, directories, or ZIP archives (Google Fonts aware).
     Inspect {
-        /// Paths to fonts, folders, or `.zip` archives.
         #[arg(required = true)]
         paths: Vec<PathBuf>,
     },
-    /// Apply config and fonts into a root module directory.
     Apply {
         #[arg(long, default_value = CANONICAL_CONFIG_PATH)]
         config: PathBuf,
@@ -47,21 +43,18 @@ enum Commands {
         #[arg(long, default_value = CANONICAL_STATE_DIR)]
         state_dir: PathBuf,
     },
-    /// Show current ROM, root stack, active config, and watchdog status.
     Status {
         #[arg(long, default_value = "/")]
         system_root: PathBuf,
         #[arg(long, default_value = CANONICAL_STATE_DIR)]
         state_dir: PathBuf,
     },
-    /// Run diagnostic health checks across root manager, metamodule, Zygisk, XMLs, and watchdog.
     Doctor {
         #[arg(long, default_value = "/")]
         system_root: PathBuf,
         #[arg(long, default_value = CANONICAL_STATE_DIR)]
         state_dir: PathBuf,
     },
-    /// Remove module overlay files (and optionally clear tripped watchdog state).
     Restore {
         #[arg(long, default_value = "/data/adb/modules/font_engine")]
         module_dir: PathBuf,
@@ -70,7 +63,6 @@ enum Commands {
         #[arg(long)]
         clear_watchdog: bool,
     },
-    /// Inspect, clear, or update boot/SystemUI crash-loop watchdog settings.
     Watchdog {
         #[command(subcommand)]
         action: WatchdogAction,
@@ -79,14 +71,12 @@ enum Commands {
         #[arg(long, default_value = "/data/adb/modules/font_engine")]
         module_dir: PathBuf,
     },
-    /// Manage the reversible Google Apps / GMS FontsProvider override.
     Gms {
         #[command(subcommand)]
         action: GmsAction,
         #[arg(long, default_value = CANONICAL_STATE_DIR)]
         state_dir: PathBuf,
     },
-    /// Export a standalone flashable root module ZIP.
     ExportZip {
         #[arg(long)]
         output: PathBuf,
@@ -123,7 +113,6 @@ enum WatchdogAction {
 enum GmsAction {
     Status,
     Enable {
-        /// Also delete GMS cached Noto_COLR_Emoji_Compat* files.
         #[arg(long)]
         include_emoji: bool,
     },
@@ -411,7 +400,6 @@ fn main() -> Result<()> {
             let _ = fs::remove_file(state_dir.join("custom_emoji.enabled"));
             let _ = fs::remove_file(state_dir.join(".autoreboot_once"));
 
-            // Restore GMS FontsProvider if previously disabled by Moji so Google apps return to stock too.
             if gms_backup.is_file() {
                 if let Ok(txt) = fs::read_to_string(&gms_backup) {
                     for line in txt.lines() {

@@ -9,27 +9,23 @@ use quick_xml::Writer;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
-/// Describes a resolved custom font family ready to emit into Android XML files.
 #[derive(Debug, Clone)]
 pub enum ResolvedFamily {
     Variable {
         upright_file: String,
         italic_file: Option<String>,
-        /// True if upright VF natively exposes an `ital` axis.
         has_ital_axis: bool,
-        /// Axis tags actually defined in the upright VF's `fvar` table (empty = unrestricted).
+        /// `fvar` axis tags (empty = unrestricted).
         available_axes: BTreeSet<String>,
-        /// Fixed non-wght/ital axes (e.g. `wdth`, `opsz`, `GRAD`, `slnt`), plus optional `wght` boost target.
         fixed_axes: BTreeMap<String, f32>,
     },
     Static {
-        /// Map from `(weight, italic)` -> filename.
+        /// `(weight, italic)` -> filename.
         faces: BTreeMap<(u16, bool), String>,
     },
 }
 
 impl ResolvedFamily {
-    /// Returns true if the variable font defines `tag` (or if `available_axes` was not populated).
     pub fn supports_axis(&self, tag: &str) -> bool {
         match self {
             ResolvedFamily::Variable { available_axes, .. } => {
@@ -39,7 +35,7 @@ impl ResolvedFamily {
         }
     }
 
-    /// Computes effective `wght` axis value applying any user `wght` boost relative to 400.
+    /// Applies `wght` boost delta relative to 400.
     pub fn effective_wght(&self, base_weight: u16) -> f32 {
         let delta = match self {
             ResolvedFamily::Variable { fixed_axes, .. } => fixed_axes
@@ -75,7 +71,6 @@ impl ResolvedFamily {
         }
     }
 
-    /// Selects the closest available static face for a target `(weight, italic)`.
     pub fn pick_static_face(&self, target_weight: u16, target_italic: bool) -> Option<&str> {
         match self {
             ResolvedFamily::Variable {
@@ -106,7 +101,6 @@ impl ResolvedFamily {
     }
 }
 
-/// Complete map of resolved font families to inject into AOSP/Pixel/OneUI XMLs.
 #[derive(Debug, Clone, Default)]
 pub struct ResolvedFontSet {
     pub sans_serif: Option<ResolvedFamily>,
@@ -119,7 +113,6 @@ pub struct ResolvedFontSet {
     pub oneui_sec_num: Option<ResolvedFamily>,
 }
 
-/// Helper to read an XML attribute value as UTF-8 string.
 pub fn attr_value(e: &BytesStart<'_>, name: &[u8]) -> Option<String> {
     for attr in e.attributes().flatten() {
         if attr.key.as_ref() == name {
@@ -129,8 +122,7 @@ pub fn attr_value(e: &BytesStart<'_>, name: &[u8]) -> Option<String> {
     None
 }
 
-/// Writes an Android 15/16 `font_fallback.xml` `<font>` element.
-/// Strictly restricts `supportedAxes` to `wght` and/or `ital`; other axes become `<axis>` children.
+/// Writes `font_fallback.xml` `<font>` elements; `supportedAxes` only allows `wght`/`ital`.
 pub fn write_fallback_family_fonts(
     writer: &mut Writer<Cursor<Vec<u8>>>,
     fam: &ResolvedFamily,
@@ -147,7 +139,6 @@ pub fn write_fallback_family_fonts(
             fixed_axes,
         } => {
             if let Some(fw) = fixed_single_weight {
-                // e.g. `sec-no-flip` pins weight=400 and 700 explicitly
                 let eff_w = fam.effective_wght(fw);
                 for w in [400u16, 700u16] {
                     let mut font_el = BytesStart::new("font");
@@ -187,7 +178,6 @@ pub fn write_fallback_family_fonts(
                 "wght"
             };
 
-            // Upright VF entry
             write_vf_fallback_font(
                 writer,
                 upright_file,
@@ -199,7 +189,6 @@ pub fn write_fallback_family_fonts(
                 override_wdth,
             )?;
 
-            // Dedicated italic VF entry when present
             if let Some(it_file) = italic_file {
                 write_vf_fallback_font(
                     writer,
@@ -258,7 +247,6 @@ fn write_vf_fallback_font(
         }
     }
     for (tag, val) in fixed_axes {
-        // Only non-supportedAxes tags supported by the font go as fixed <axis> children.
         if tag == "wght" || tag == "ital" {
             continue;
         }
@@ -274,7 +262,6 @@ fn write_vf_fallback_font(
     Ok(())
 }
 
-/// Writes legacy `fonts.xml` `<font>` elements (explicit 100..900 weight matrix for VFs).
 pub fn write_legacy_family_fonts(
     writer: &mut Writer<Cursor<Vec<u8>>>,
     fam: &ResolvedFamily,

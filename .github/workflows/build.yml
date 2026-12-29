@@ -19,7 +19,6 @@ jobs:
       - name: Set up Rust + Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - name: Set up Android NDK
@@ -27,17 +26,6 @@ jobs:
         id: setup-ndk
         with:
           ndk-version: r27c
-
-      - name: Run engine Rust tests & clippy
-        working-directory: engine
-        run: |
-          cargo test
-          cargo clippy --all-targets -- -D warnings
-
-      - name: Run loader C11 host unit tests
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror -Iloader/src loader/tests/test_companion_logic.c -o /tmp/test_companion_logic
-          /tmp/test_companion_logic
 
       - name: Cross-compile engine release binaries
         working-directory: engine

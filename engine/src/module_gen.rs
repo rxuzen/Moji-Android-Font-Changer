@@ -33,8 +33,7 @@ pub struct ApplySummary {
     pub warnings: Vec<String>,
 }
 
-/// Applies a `Config` and optional source paths (`.ttf`/`.otf`/`.ttc`/`.zip`/dir) into a target
-/// module directory (`module_dir`), reading stock XMLs from `system_root` (usually `/`).
+/// Applies `cfg` and font sources into `module_dir`, reading stock XMLs from `system_root`.
 pub fn apply_to_module(
     cfg: &Config,
     source_paths: &[PathBuf],
@@ -49,7 +48,6 @@ pub fn apply_to_module(
     let env = RomEnvironment::detect(system_root, probe_props);
     let mut warnings = Vec::new();
 
-    // Load any font sources passed via --source (directories, individual files, or ZIP archives).
     let (loaded_sources, src_warnings) = if source_paths.is_empty() {
         (Vec::new(), Vec::new())
     } else {
@@ -57,17 +55,11 @@ pub fn apply_to_module(
     };
     warnings.extend(src_warnings);
 
-    // Prepare output directories inside module_dir.
-    // On KernelSU/APatch with a metamodule (e.g. meta-overlayfs), separate partitions (/product)
-    // MUST live at top-level `<mod>/product/` (NOT `<mod>/system/product/`, which shadows
-    // /system/product and leaves /product stock!).
-    // On classic Magisk (no metamodule), `system/product/` is magic-mounted into /product.
+    // KSU/APatch metamodules require top-level product/; Magisk magic-mounts system/product/.
     let use_top_level_product = uses_top_level_product_partition(&env, probe_props);
     let sys_fonts_dir = module_dir.join("system/fonts");
     let sys_etc_dir = module_dir.join("system/etc");
 
-    // Clean any stale font/XML overlays from previous applies (after sources loaded cleanly)
-    // so orphaned static faces, old emoji, or stale fonts_customization.xml never linger.
     clean_stale_overlays(module_dir);
 
     let (prd_fonts_dir, prd_etc_dir) = if use_top_level_product {
@@ -202,7 +194,7 @@ pub fn apply_to_module(
         }
     }
 
-    // Also deploy OneUISans-VF.ttf direct override copy for apps referencing it directly on OneUI.
+    // Copy OneUISans-VF.ttf for OneUI apps referencing it directly.
     if env.rom_family == RomFamily::OneUi && cfg.oneui.smart_oneui_mode {
         if let Some(ref sans) = resolved.sans_serif {
             if let Some(primary) = sans.primary_file() {
@@ -217,7 +209,6 @@ pub fn apply_to_module(
         }
     }
 
-    // Deploy optional Roboto/system TTC bundle when `ttc_spoof` is enabled.
     if cfg.processing.ttc_spoof && !spoof_inputs.is_empty() {
         match build_ttc(&spoof_inputs) {
             Ok(ttc_bytes) => {
@@ -230,7 +221,6 @@ pub fn apply_to_module(
         }
     }
 
-    // Deploy GoogleSans / LockScreenClock alias files on Pixel when configured.
     if env.rom_family == RomFamily::Pixel
         && cfg.aosp.replace_lockscreen_clock
     {
@@ -258,7 +248,6 @@ pub fn apply_to_module(
         }
     }
 
-    // Patch XML configuration files.
     let mut patched_xmls = Vec::new();
     let is_oneui = env.rom_family == RomFamily::OneUi;
 
@@ -312,8 +301,7 @@ pub fn apply_to_module(
                 cfg.aosp.pixel_preset,
                 cfg.aosp.replace_lockscreen_clock,
             )?;
-            // Android's FontCustomizationParser resolves filenames inside /product/etc/fonts_customization.xml
-            // relative to /product/fonts/. Mirror every referenced sans_serif/clock face into prd_fonts_dir!
+            // FontCustomizationParser resolves filenames relative to /product/fonts/.
             fs::create_dir_all(&prd_fonts_dir)?;
             for fam in [resolved.sans_serif.as_ref(), resolved.lockscreen_clock.as_ref()]
                 .into_iter()
@@ -335,7 +323,6 @@ pub fn apply_to_module(
         }
     }
 
-    // Write FontLoader preload.list & watchdog.state under state_dir (typically /data/adb/font_engine).
     fs::create_dir_all(state_dir)?;
     let preload_vec: Vec<String> = preload_paths.into_iter().collect();
     let preload_path = if state_dir == Path::new(crate::config::CANONICAL_STATE_DIR) {
@@ -358,8 +345,7 @@ pub fn apply_to_module(
         fs::write(&ws_path, cfg.render_watchdog_state(0, 0, 0).as_bytes())?;
     }
 
-    // Persist active GMS guard preference across ALL ROMs (AOSP, Pixel, and OneUI)
-    // so service.sh can apply it without parsing TOML.
+    // Persist GMS guard preference so service.sh avoids parsing TOML.
     let gms_flag = if cfg.aosp.gms_font_guard { "1\n" } else { "0\n" };
     fs::write(state_dir.join("gms_guard.enabled"), gms_flag.as_bytes())?;
 
@@ -370,6 +356,9 @@ pub fn apply_to_module(
     prune_empty_dir(&prd_etc_dir);
     prune_empty_dir(&module_dir.join("product"));
     prune_empty_dir(&module_dir.join("system/product"));
+
+    // Enforce 0755/0644 regardless of caller umask (WebUI can run under 077).
+    normalize_overlay_permissions(module_dir, &mut warnings);
 
     if probe_props {
         apply_selinux_contexts(module_dir, system_root, &mut warnings);
@@ -465,6 +454,47 @@ fn family_filenames(fam: &ResolvedFamily) -> Vec<String> {
 }
 
 #[cfg(unix)]
+fn normalize_overlay_permissions(module_dir: &Path, warnings: &mut Vec<String>) {
+    for part in ["system", "product", "vendor", "system_ext"] {
+        let root = module_dir.join(part);
+        if root.is_dir() {
+            normalize_tree(&root, warnings);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn normalize_tree(path: &Path, warnings: &mut Vec<String>) {
+    use std::os::unix::fs::{lchown, PermissionsExt};
+
+    let meta = match fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) => {
+            warnings.push(format!("permission fix: stat {} failed: {e}", path.display()));
+            return;
+        }
+    };
+    if meta.file_type().is_symlink() {
+        return;
+    }
+    let mode = if meta.is_dir() { 0o755 } else { 0o644 };
+    if let Err(e) = fs::set_permissions(path, fs::Permissions::from_mode(mode)) {
+        warnings.push(format!("permission fix: chmod {} failed: {e}", path.display()));
+    }
+    let _ = lchown(path, Some(0), Some(0));
+    if meta.is_dir() {
+        if let Ok(entries) = fs::read_dir(path) {
+            for entry in entries.flatten() {
+                normalize_tree(&entry.path(), warnings);
+            }
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn normalize_overlay_permissions(_module_dir: &Path, _warnings: &mut Vec<String>) {}
+
+#[cfg(unix)]
 fn read_selinux_context(path: &Path) -> Option<String> {
     use std::process::Command;
 
@@ -550,7 +580,6 @@ fn sync_meta_overlayfs(module_dir: &Path, system_root: &Path, warnings: &mut Vec
         return;
     }
 
-    // Remove any stale system/product shadow before syncing clean system/ and product/ partitions.
     let stale_sys_prd = dst_mod.join("system/product");
     if stale_sys_prd.exists() {
         let _ = fs::remove_dir_all(&stale_sys_prd);
@@ -590,7 +619,11 @@ fn resolve_emoji_bytes(fam_cfg: &FamilyConfig, loaded: &[LoadedFont]) -> Result<
         let trimmed = src.trim();
         if !trimmed.is_empty() {
             let (slot_loaded, _) = load_font_sources(&[PathBuf::from(trimmed)])?;
-            if let Some(lf) = slot_loaded.iter().find(|l| l.is_preferred) {
+            if let Some(lf) = slot_loaded
+                .iter()
+                .find(|l| l.is_preferred && l.metadata.recommended_slot == FontSlot::Emoji)
+                .or_else(|| slot_loaded.iter().find(|l| l.is_preferred))
+            {
                 return Ok(Some(lf.bytes.clone()));
             }
         }
@@ -628,7 +661,15 @@ fn deploy_explicit_family(
         if !trimmed.is_empty() {
             let (slot_loaded, slot_warnings) = load_font_sources(&[PathBuf::from(trimmed)])?;
             warnings.extend(slot_warnings);
-            let preferred: Vec<&LoadedFont> = slot_loaded.iter().filter(|l| l.is_preferred).collect();
+            let slot_matches: Vec<&LoadedFont> = slot_loaded
+                .iter()
+                .filter(|l| l.is_preferred && l.metadata.recommended_slot == slot)
+                .collect();
+            let preferred: Vec<&LoadedFont> = if !slot_matches.is_empty() {
+                slot_matches
+            } else {
+                slot_loaded.iter().filter(|l| l.is_preferred).collect()
+            };
             return deploy_loaded_matches(
                 slot,
                 &preferred,
@@ -795,13 +836,23 @@ fn deploy_loaded_matches(
         return Ok(None);
     }
 
-    // Prefer variable font pair if present.
     let vf_up = matches
         .iter()
-        .find(|l| l.metadata.is_variable && !l.metadata.is_italic);
-    let vf_it = matches
-        .iter()
-        .find(|l| l.metadata.is_variable && l.metadata.is_italic);
+        .copied()
+        .filter(|l| l.metadata.is_variable && !l.metadata.is_italic)
+        .min_by_key(|l| vf_sort_key(l, slot));
+    let vf_it = vf_up.and_then(|up| {
+        let target_fam = up.metadata.family_name.to_ascii_lowercase();
+        matches
+            .iter()
+            .copied()
+            .filter(|l| {
+                l.metadata.is_variable
+                    && l.metadata.is_italic
+                    && l.metadata.family_name.to_ascii_lowercase() == target_fam
+            })
+            .min_by_key(|l| vf_sort_key(l, slot))
+    });
 
     if let Some(up) = vf_up {
         let available_axes: BTreeSet<String> =
@@ -855,9 +906,9 @@ fn deploy_loaded_matches(
         }));
     }
 
-    // Otherwise emit static weight map.
+    let static_pool = pick_best_static_family(matches, slot);
     let mut faces = BTreeMap::new();
-    for lf in matches {
+    for lf in static_pool {
         let w = snap_weight(lf.metadata.weight_class);
         let is_it = lf.metadata.is_italic;
         if faces.contains_key(&(w, is_it)) {
@@ -883,7 +934,7 @@ fn deploy_loaded_matches(
         faces.insert((w, is_it), out_name);
     }
 
-    // OMF `BOLD = true` support: promote 500 weight as Regular 400 when present.
+    // Promote weight 500 to Regular 400 when bold_text is enabled.
     if cfg.processing.bold_text {
         if let Some(m) = faces.get(&(500, false)).cloned() {
             faces.insert((400, false), m);
@@ -894,6 +945,67 @@ fn deploy_loaded_matches(
     }
 
     Ok(Some(ResolvedFamily::Static { faces }))
+}
+
+fn is_decorative_family(name_lower: &str) -> bool {
+    const TAGS: &[&str] = &[
+        "pixel", "dot", "grid", "line", "triangle", "circle", "square", "heart", "emoji",
+    ];
+    TAGS.iter().any(|t| name_lower.contains(t))
+}
+
+fn vf_sort_key(l: &LoadedFont, slot: FontSlot) -> (u8, u8, u8, usize, String) {
+    let name_lower = l.metadata.family_name.to_ascii_lowercase();
+    let has_wght = l.metadata.axes.iter().any(|a| a.tag == "wght");
+    let decorative = is_decorative_family(&name_lower);
+    let wrong_style = match slot {
+        FontSlot::SansSerif | FontSlot::Serif => {
+            name_lower.contains("mono") || name_lower.contains("condensed")
+        }
+        _ => false,
+    };
+    (
+        u8::from(!has_wght),
+        u8::from(decorative),
+        u8::from(wrong_style),
+        name_lower.len(),
+        l.metadata.source_name.to_ascii_lowercase(),
+    )
+}
+
+fn pick_best_static_family<'a>(matches: &[&'a LoadedFont], slot: FontSlot) -> Vec<&'a LoadedFont> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for lf in matches {
+        if lf.metadata.is_variable {
+            continue;
+        }
+        *counts
+            .entry(lf.metadata.family_name.to_ascii_lowercase())
+            .or_insert(0) += 1;
+    }
+    let Some(best_fam) = counts.into_iter().min_by_key(|(name, count)| {
+        let decorative = is_decorative_family(name);
+        let wrong_style = match slot {
+            FontSlot::SansSerif | FontSlot::Serif => {
+                name.contains("mono") || name.contains("condensed")
+            }
+            _ => false,
+        };
+        (
+            u8::from(decorative),
+            u8::from(wrong_style),
+            std::cmp::Reverse(*count),
+            name.len(),
+            name.clone(),
+        )
+    }) else {
+        return Vec::new();
+    };
+    matches
+        .iter()
+        .copied()
+        .filter(|l| !l.metadata.is_variable && l.metadata.family_name.to_ascii_lowercase() == best_fam.0)
+        .collect()
 }
 
 fn read_font_ref(path_or_entry: &str, loaded: &[LoadedFont]) -> Result<Vec<u8>> {
@@ -968,8 +1080,6 @@ fn parse_static_key(key: &str) -> Result<(u16, bool)> {
     Ok((snap_weight(w), is_it))
 }
 
-/// Exports a standalone flashable root module ZIP combining `template_dir`, generated `system/`
-/// overlays, `config.toml`, and optional staged fonts.
 pub fn export_flashable_zip(
     output_zip: &Path,
     template_dir: &Path,
@@ -984,7 +1094,6 @@ pub fn export_flashable_zip(
     let mut zip = ZipWriter::new(file);
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
-    // 1. Add template files (skip generated overlays, META-INF, and runtime markers/logs; keep webroot).
     if template_dir.is_dir() {
         add_dir_to_zip(
             &mut zip,
@@ -1004,7 +1113,6 @@ pub fn export_flashable_zip(
         )?;
     }
 
-    // 2. Add generated system/ and product/ overlays from staged_module_dir.
     for part in ["system", "product"] {
         let gen_part = staged_module_dir.join(part);
         if gen_part.is_dir() {
@@ -1012,7 +1120,6 @@ pub fn export_flashable_zip(
         }
     }
 
-    // 3. Embed canonical config.toml inside module so users/restore see it.
     let cfg_toml = toml::to_string_pretty(cfg)?.replace("\r\n", "\n");
     zip.start_file("default_config.toml", opts)?;
     zip.write_all(cfg_toml.as_bytes())?;

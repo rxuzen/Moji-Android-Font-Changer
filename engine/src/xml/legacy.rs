@@ -8,8 +8,6 @@ use quick_xml::events::{BytesEnd, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::io::Cursor;
 
-/// Patches legacy `/system/etc/fonts.xml` (`<familyset version="23">`) simultaneously for
-/// API 29-34 devices and third-party apps that still parse `fonts.xml` on Android 15/16+.
 pub fn patch_legacy_fonts_xml(
     xml: &str,
     fonts: &ResolvedFontSet,

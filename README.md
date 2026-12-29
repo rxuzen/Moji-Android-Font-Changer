@@ -6,7 +6,7 @@
 
 ### Android Font Changer
 
-Change your Android system fonts cleanly across Pixel, AOSP, and Samsung One UI.
+Replace system fonts cleanly across Pixel, AOSP, and Samsung One UI.
 
 [![Android 12-17](https://img.shields.io/badge/Android-12--17-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=1E2436)](https://github.com/rxuzen/Moji-Android-Font-Changer/releases)
 [![Release](https://img.shields.io/github/v/release/rxuzen/Moji-Android-Font-Changer?style=for-the-badge&logo=github&logoColor=white&label=Release&color=334580&labelColor=1E2436)](https://github.com/rxuzen/Moji-Android-Font-Changer/releases)
@@ -19,60 +19,61 @@ Change your Android system fonts cleanly across Pixel, AOSP, and Samsung One UI.
 
 ## About
 
-**Moji Android Font Changer** is a lightweight, all-in-one root module that lets you replace your phone's system fonts without breaking layouts, emoji, or system stability.
+**Moji Android Font Changer** is an all-in-one root module that replaces Android system fonts using a Rust font engine, a Zygisk preloader, and a built-in **WebUI** with a **Font Explorer**.
 
-Everything is built into a single module, including a Material You dynamic-themed **WebUI** with a built-in **Font Explorer** right inside your root manager. Just drop your fonts into `/sdcard/Moji` (`Sans`, `Serif`, or `Mono`), choose what goes where in the WebUI, and apply.
+Drop `.zip`, `.ttf`, `.otf`, or `.ttc` fonts into `/sdcard/Moji`, pick them per slot in the WebUI, apply, and reboot.
 
 ---
 
 ## Features
 
-- **Works Across Root Managers:** Supports **Magisk**, **KernelSU / KernelSU-Next**, and **APatch**, with automatic update checks.
-- **Built for Modern Android (12-17):** Tailored for **Pixel / AOSP** and **Samsung One UI**.
-- **Simple Role Folders (`/sdcard/Moji`):** Drop any `.zip`, `.ttf`, `.otf`, or `.ttc` font into `Sans`, `Serif`, or `Mono` and the engine detects it automatically.
-- **Built-In WebUI & Font Explorer:** Pick which font goes into **Sans**, **Serif**, or **Mono**, adjust weight boost, line height, OpenType ligatures, and ROM options with Material You dynamic colors by default.
-- **GMS Font Guard:** Stops Google apps from overriding your custom fonts back to stock.
-- **Built-In Crash Protection:** Automatically disables itself and restores stock fonts if a boot or SystemUI crash loop ever happens.
+- **Cross-Root Support:** Works on **Magisk**, **KernelSU / KernelSU-Next**, and **APatch** for **Pixel / AOSP** and **Samsung One UI** (Android 12-17, API 29+).
+- **Smart Metadata Detection:** Multi-family ZIPs containing Sans, Serif, and Mono variants are sorted by internal font metadata so each slot gets its matching family and paired italics.
+- **Variable & Static Fonts:** Prefers variable fonts with a `wght` axis per slot over static copies and non-`wght` display variants; deduplicates static families and prefers `.ttf` over `.otf`.
+- **WebUI & Font Explorer:** Pick fonts for **Sans**, **Serif**, and **Mono**, set **Weight** (`Normal`, `Medium`, `Bold`), toggle One UI / Pixel options, **GMS Font Guard**, **Zygisk Font Loader**, and **Boot Watchdog**, and save/restore backups.
+- **Zygisk Font Preloader:** Zero-hook preloader that loads custom fonts early before unmount.
+- **Crash-Loop Watchdog:** Fixes overlay permissions (`0755`/`0644`, `root:root`) regardless of caller `umask` and disables the module after repeated boot failures or SystemUI crash loops.
+- **GMS Font Guard:** Reversibly stops Google Play Services from resetting your custom fonts to stock.
 
 ---
 
 ## Folder Layout (`/sdcard/Moji`)
 
-When installed, Moji creates four folders in your phone's internal storage:
+- **`/sdcard/Moji/Sans`** - Sans font (`.zip`, `.ttf`, `.otf`, or `.ttc`)
+- **`/sdcard/Moji/Serif`** - Serif font (`.zip`, `.ttf`, `.otf`, or `.ttc`)
+- **`/sdcard/Moji/Mono`** - Monospace font (`.zip`, `.ttf`, `.otf`, or `.ttc`)
+- **`/sdcard/Moji/Backup`** - Saved configuration backups (`.toml`)
 
-- **`/sdcard/Moji/Sans`** - Main system font (`.zip`, `.ttf`, `.otf`, or `.ttc`).
-- **`/sdcard/Moji/Serif`** - Serif font (`.zip`, `.ttf`, `.otf`, or `.ttc`).
-- **`/sdcard/Moji/Mono`** - Monospace font (`.zip`, `.ttf`, `.otf`, or `.ttc`).
-- **`/sdcard/Moji/Backup`** - Stores your saved configuration backups from the WebUI.
+> To use static fonts from a ZIP that bundles both variable and static variants, extract the `Static/` (or `ttf/`) folder and select it in the Font Explorer.
 
 ---
 
 ## Requirements
 
-- Rooted Android device (**Android 12-17** recommended; basic support from Android 10+)
+- Rooted Android device (**Android 12-17** recommended, API 29+ minimum)
 - **Magisk**, **KernelSU / KernelSU-Next**, or **APatch**
-- On **KernelSU / APatch**, make sure a mount metamodule (such as `meta-overlayfs` or `Hybrid Mount`) is installed
-- *(Optional)* **Zygisk** (`ZygiskNext`, `ReZygisk`, or Magisk Zygisk) for instant app-level font preloading
+- On **KernelSU / APatch**, an active mount metamodule (`meta-overlayfs` or `Hybrid Mount`)
+- *(Optional)* **Zygisk** (`ZygiskNext`, `ReZygisk`, or Magisk Zygisk) for early app font preloading
 
 ---
 
 ## How to Install
 
-1. **Download** the latest `Moji-v1.0.0.zip` from [Releases](https://github.com/rxuzen/Moji-Android-Font-Changer/releases).
+1. **Download** the latest `Moji-v1.0.1.zip` from [Releases](https://github.com/rxuzen/Moji-Android-Font-Changer/releases).
 2. **Flash the module** in your root manager (**Modules -> Install from storage**) and **reboot**.
-3. **Add your fonts** into `/sdcard/Moji/Sans`, `/sdcard/Moji/Serif`, or `/sdcard/Moji/Mono` (`.zip` packs and individual font files both work).
-4. **Open the WebUI** by tapping **Open** on **Moji Android Font Changer** in your root manager:
-   - Fonts placed in `Sans`, `Serif`, or `Mono` are detected automatically, or tap any slot to pick a specific file or folder with the **Font Explorer**.
-   - Adjust any toggles you want (Weight Boost, Line Height, One UI / Pixel options, GMS Guard).
+3. **Add your fonts** to `/sdcard/Moji/Sans`, `/sdcard/Moji/Serif`, or `/sdcard/Moji/Mono`.
+4. **Open the WebUI** in your root manager:
+   - Fonts in `Sans`, `Serif`, and `Mono` are detected automatically, or tap a slot to browse with the **Font Explorer** (multi-family ZIPs work for all three slots).
+   - Pick **Weight** (`Normal`, `Medium`, or `Bold`) and adjust One UI / Pixel or loader options.
    - Tap **Apply Fonts**, then **Reboot**.
 
-To go back to stock fonts anytime, open the WebUI and tap **Reset to Stock** twice, then reboot.
+To revert to stock fonts, open the WebUI, tap **Reset to Stock** twice, and reboot.
 
 ---
 
 ## Safe Recovery
 
-Moji includes automatic crash-loop protection, so your phone should always recover on its own. If you ever need to disable modules manually:
+Moji automatically disables itself and restores stock state if the boot watchdog trips. If you ever need to disable modules manually:
 
 - **KernelSU / KernelSU-Next:** Press **Volume Down 3+ times** after the first boot screen ([rescue guide](https://kernelsu.org/guide/rescue-from-bootloop.html)).
 - **APatch:** Follow the [APatch rescue guide](https://apatch.dev/rescue-bootloop).

@@ -55,19 +55,13 @@ impl FontSlot {
 #[serde(default)]
 pub struct FamilyConfig {
     pub enabled: bool,
-    /// Optional path to a `.zip`, `.ttf`/`.otf`/`.ttc`, or folder assigned explicitly to this slot.
     pub source: Option<String>,
-    /// Optional single variable font path (upright).
     pub variable_upright: Option<String>,
-    /// Optional dedicated variable italic font path.
     pub variable_italic: Option<String>,
-    /// Optional static weight/style map: keys like "400", "700", "400i", "700i".
+    /// Weight/style keys like "400", "700", "400i", "700i".
     pub static_files: BTreeMap<String, String>,
-    /// Per-family OpenType variable axis overrides (e.g. "wdth" -> 100.0, "opsz" -> 14.0).
     pub axis_overrides: BTreeMap<String, f32>,
-    /// Optional per-family line height multiplier (overrides global if set).
     pub line_height: Option<f32>,
-    /// Optional per-family OTL feature tags (merged with global).
     pub otl_features: Vec<String>,
 }
 
@@ -276,7 +270,6 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Sanitizes numeric values into safe operating bounds.
     pub fn clamp(&mut self) {
         self.processing.line_height = self.processing.line_height.clamp(0.5, 2.0);
         for slot in [
@@ -299,8 +292,7 @@ impl Config {
         self.watchdog.sysui_window_secs = self.watchdog.sysui_window_secs.clamp(30, 300);
     }
 
-    /// Loads a TOML config file non-destructively, migrating older schema versions while
-    /// preserving all known user keys and writing a `.bak` copy before upgrading.
+    /// Loads TOML config, backing up to `.bak` before migrating older schema versions.
     pub fn load_or_migrate(path: &Path) -> Result<(Self, bool)> {
         let raw = fs::read_to_string(path)
             .with_context(|| format!("Failed to read config {}", path.display()))?;
@@ -315,8 +307,6 @@ impl Config {
         Ok((cfg.0, migrated))
     }
 
-    /// Parses TOML string, accepts legacy schema versions (including missing `schema_version`),
-    /// preserves existing keys, and returns `(config, original_schema_version)`.
     pub fn parse_and_migrate_str(raw: &str) -> Result<(Self, u32)> {
         let value: toml::Value = toml::from_str(raw).context("Invalid TOML config syntax")?;
         let original_version = value
@@ -329,7 +319,6 @@ impl Config {
             .try_into()
             .context("Failed to deserialize config fields during migration")?;
 
-        // Future migration hooks keyed on `original_version` go here non-destructively.
         if original_version < CURRENT_SCHEMA_VERSION {
             cfg.schema_version = CURRENT_SCHEMA_VERSION;
         }
@@ -345,7 +334,6 @@ impl Config {
         let mut copy = self.clone();
         copy.clamp();
         let text = toml::to_string_pretty(&copy).context("Failed to serialize TOML config")?;
-        // Always write LF line endings
         let text = text.replace("\r\n", "\n");
         let tmp = path.with_extension("toml.tmp");
         fs::write(&tmp, text.as_bytes())
@@ -355,7 +343,6 @@ impl Config {
         Ok(())
     }
 
-    /// Renders `watchdog.state` shell-sourceable key=value pairs (LF only, POSIX safe).
     pub fn render_watchdog_state(&self, existing_boot_fails: u32, existing_sysui_crashes: u32, last_good: u64) -> String {
         format!(
             "WATCHDOG_ENABLED={}\nBOOT_FAILS={}\nSYSUI_CRASHES={}\nMAX_BOOT_FAILS={}\nMAX_SYSUI_CRASHES={}\nSYSUI_WINDOW_SECS={}\nAUTO_REBOOT_ON_SYSUI_LOOP={}\nLAST_GOOD_BOOT={}\n",

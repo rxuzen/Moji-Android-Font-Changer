@@ -1,11 +1,7 @@
 #ifndef MOJI_ZYGISK_H
 #define MOJI_ZYGISK_H
 
-/*
- * Pure C11 Zygisk API v4 ABI header matching topjohnwu/Magisk zygisk.hpp.
- * Compatible with Magisk Zygisk, ZygiskNext, ReZygisk, and NeoZygisk.
- * Zero C++ runtime required.
- */
+/* Pure C11 Zygisk API v4 ABI matching zygisk.hpp. */
 
 #include <jni.h>
 #include <stdbool.h>
@@ -28,9 +24,8 @@ enum zygisk_state_flag {
     ZYGISK_FLAG_PROCESS_ON_DENYLIST  = (1u << 1),
 };
 
-/* C++ reference fields in zygisk.hpp are pointers in the platform ABI. */
+/* C++ references in zygisk.hpp are pointers in the platform ABI. */
 struct zygisk_app_specialize_args {
-    /* Required arguments (guaranteed on all Android versions). */
     jint *uid;
     jint *gid;
     jintArray *gids;
@@ -42,7 +37,7 @@ struct zygisk_app_specialize_args {
     jstring *instruction_set;
     jstring *app_data_dir;
 
-    /* Optional arguments (check for NULL before dereferencing). */
+    /* Optional: check for NULL before dereferencing. */
     jintArray *fds_to_ignore;
     jboolean *is_child_zygote;
     jboolean *is_top_app;
@@ -94,4 +89,4 @@ void zygisk_companion_entry(int client_fd);
 }
 #endif
 
-#endif /* MOJI_ZYGISK_H */
+#endif

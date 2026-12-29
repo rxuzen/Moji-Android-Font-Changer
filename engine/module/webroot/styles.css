@@ -1,5 +1,3 @@
-/* Dynamic Material You theme by default (KernelSU / APatch / WebUI-X Monet tokens),
-   with clean Moji indigo fallback if the host WebView has no dynamic palette. */
 :root {
   --bg-chrome: var(--surfaceContainer, var(--md-sys-color-surface-container, #eaebf0));
   --bg-sheet: var(--surfaceContainerLowest, var(--md-sys-color-surface-container-lowest, #ffffff));
@@ -558,7 +556,6 @@ html, body {
   transform: translate(20px, -50%);
 }
 
-/* Font Explorer Modal */
 .modal {
   position: fixed;
   inset: 0;

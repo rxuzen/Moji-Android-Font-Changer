@@ -1,7 +1,6 @@
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
 
-/// Pure-Rust SFNT (TTF/OTF) container editor with exact OpenType checksum calculation.
 #[derive(Debug, Clone)]
 pub struct SfntFont {
     pub sfnt_version: u32,
@@ -60,14 +59,11 @@ impl SfntFont {
         self.tables.insert(tag, bytes);
     }
 
-    /// Serializes the SFNT font with sorted table tags, 4-byte padding, exact per-table
-    /// checksums, and recomputed `head.checkSumAdjustment`.
     pub fn build(&mut self) -> Result<Vec<u8>> {
         if let Some(head) = self.tables.get_mut(b"head") {
             if head.len() < 12 {
                 bail!("Invalid head table length {}", head.len());
             }
-            // Zero checkSumAdjustment before calculating whole-file checksum
             head[8..12].copy_from_slice(&0u32.to_be_bytes());
         }
 

@@ -1,6 +1,3 @@
-/*
- * Host unit tests for FontLoader pure-C11 config parser & filtering logic.
- */
 #include "companion_logic.h"
 
 #include <assert.h>
@@ -32,43 +29,37 @@ static void test_config_parsing_and_modes(void) {
     struct moji_loader_config cfg;
     moji_config_reset(&cfg);
 
-    /* Defaults: enabled, mode=all */
     assert(cfg.enabled);
     assert(cfg.mode == MOJI_MODE_ALL);
     assert(moji_should_preload_for_process(&cfg, "com.example.app"));
     assert(moji_should_preload_for_process(&cfg, "system_server"));
 
-    /* Denylist with whitespace, comments, duplicates, and critical process protection */
     moji_config_parse_line(&cfg, "  # comment line  ");
     moji_config_parse_line(&cfg, "  mode = denylist \r\n");
     moji_config_parse_line(&cfg, "  pkg = com.bank.app  ");
-    moji_config_parse_line(&cfg, "pkg=com.bank.app"); /* duplicate ignored */
-    moji_config_parse_line(&cfg, "pkg=com.android.systemui"); /* critical override */
+    moji_config_parse_line(&cfg, "pkg=com.bank.app");
+    moji_config_parse_line(&cfg, "pkg=com.android.systemui");
 
     assert(cfg.mode == MOJI_MODE_DENYLIST);
     assert(cfg.pkg_count == 2);
     assert(!moji_should_preload_for_process(&cfg, "com.bank.app"));
     assert(!moji_should_preload_for_process(&cfg, "com.bank.app:remote"));
     assert(moji_should_preload_for_process(&cfg, "com.other.app"));
-    /* Critical processes are always preloaded when enabled */
     assert(moji_should_preload_for_process(&cfg, "com.android.systemui"));
     assert(moji_should_preload_for_process(&cfg, "com.android.systemui:screenshot"));
     assert(moji_should_preload_for_process(&cfg, "system_server"));
 
-    /* Allowlist: empty fails safe to true */
     moji_config_reset(&cfg);
     moji_config_parse_line(&cfg, "mode=allowlist");
     assert(cfg.mode == MOJI_MODE_ALLOWLIST);
     assert(moji_should_preload_for_process(&cfg, "com.any.app"));
 
-    /* Allowlist with entries */
     moji_config_parse_line(&cfg, "pkg=com.allowed.app");
     assert(moji_should_preload_for_process(&cfg, "com.allowed.app"));
     assert(moji_should_preload_for_process(&cfg, "com.allowed.app:service"));
     assert(!moji_should_preload_for_process(&cfg, "com.blocked.app"));
     assert(moji_should_preload_for_process(&cfg, "com.android.settings"));
 
-    /* Disabled stops all preloading */
     moji_config_parse_line(&cfg, "enabled=false");
     assert(!cfg.enabled);
     assert(!moji_should_preload_for_process(&cfg, "com.allowed.app"));
@@ -93,13 +84,13 @@ static void test_pkg_capacity_above_256(void) {
 
 static void test_isolated_uid_detection(void) {
     assert(!moji_is_isolated_uid(0));
-    assert(!moji_is_isolated_uid(1000));       /* system */
-    assert(!moji_is_isolated_uid(10250));      /* normal user 0 app */
-    assert(!moji_is_isolated_uid(1010250));    /* normal user 10 app */
-    assert(moji_is_isolated_uid(90000));       /* app zygote isolated */
-    assert(moji_is_isolated_uid(99000));       /* standard isolated */
-    assert(moji_is_isolated_uid(99999));       /* upper isolated bound */
-    assert(moji_is_isolated_uid(1099012));     /* user 10 isolated */
+    assert(!moji_is_isolated_uid(1000));
+    assert(!moji_is_isolated_uid(10250));
+    assert(!moji_is_isolated_uid(1010250));
+    assert(moji_is_isolated_uid(90000));
+    assert(moji_is_isolated_uid(99000));
+    assert(moji_is_isolated_uid(99999));
+    assert(moji_is_isolated_uid(1099012));
     assert(!moji_is_isolated_uid(-1));
 }
 

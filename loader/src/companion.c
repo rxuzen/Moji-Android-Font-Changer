@@ -1,11 +1,4 @@
-/*
- * Moji FontLoader — Root companion handler (pure C11, zero C++ runtime).
- *
- * Reads /data/adb/font_engine/watchdog.tripped, loader.conf (per-app filter),
- * preload.list (from FontEngine), and scans enabled modules under
- * /data/adb/modules/ (plus KernelSU meta-overlayfs mnt) for font overlays
- * across /system/fonts and /product/fonts.
- */
+/* Root companion: serves preload font paths from preload.list and module overlays. */
 
 #include "companion_logic.h"
 #include "protocol.h"
@@ -47,7 +40,6 @@ struct font_cache {
 };
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-/* Zero-initialized so large buffers live in .bss (0 bytes on disk); initialized on first refresh. */
 static struct moji_loader_config g_cfg;
 static struct file_stamp g_cfg_stamp;
 static bool g_cfg_loaded = false;
@@ -227,7 +219,6 @@ static void refresh_fonts_locked(void) {
     g_fonts.modules_fingerprint = fp_hash;
     g_fonts.loaded = true;
 
-    /* 1. Manifest emitted by FontEngine (skip if font_engine module is disabled/removed). */
     if (!is_module_disabled("font_engine")) {
         FILE *fp = fopen(PRELOAD_LIST_PATH, "r");
         if (fp) {
@@ -242,7 +233,6 @@ static void refresh_fonts_locked(void) {
         }
     }
 
-    /* 2. Auto-scan all enabled modules (plus KernelSU meta-overlayfs ext4 mnt). */
     DIR *mods = opendir(MODULES_DIR);
     if (!mods) {
         return;
@@ -303,7 +293,6 @@ void zygisk_companion_entry(int client_fd) {
     memset(&resp, 0, sizeof(resp));
     resp.magic = MOJI_IPC_MAGIC;
 
-    /* Respect FontEngine watchdog recovery state immediately. */
     if (access(WATCHDOG_TRIPPED_PATH, F_OK) == 0) {
         resp.should_preload = 0;
         resp.count = 0;

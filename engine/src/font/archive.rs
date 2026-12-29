@@ -8,7 +8,6 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use zip::ZipArchive;
 
-/// Zip bomb protection limits.
 const MAX_SINGLE_FONT_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_TOTAL_ARCHIVE_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -35,7 +34,6 @@ pub struct InspectReport {
     pub warnings: Vec<String>,
 }
 
-/// Reads fonts from a single `.ttf`/`.otf`/`.ttc`, a directory (recursively), or a `.zip` archive.
 pub fn load_font_sources(paths: &[PathBuf]) -> Result<(Vec<LoadedFont>, Vec<String>)> {
     let mut loaded = Vec::new();
     let mut warnings = Vec::new();
@@ -76,7 +74,6 @@ pub fn load_font_sources(paths: &[PathBuf]) -> Result<(Vec<LoadedFont>, Vec<Stri
     Ok((loaded, warnings))
 }
 
-/// Builds a JSON-friendly `InspectReport` (with preferred Google Fonts VF/static deduplication).
 pub fn build_inspect_report(loaded: &[LoadedFont], warnings: Vec<String>) -> InspectReport {
     let mut grouped: BTreeMap<FontSlot, SlotSelection> = BTreeMap::new();
     let mut preferred_vf_up: Option<String> = None;
@@ -196,7 +193,6 @@ fn collect_dir(
     Ok(())
 }
 
-/// Safely extracts font entries from a `.zip` entirely in memory with zip-slip and zip-bomb guards.
 pub fn collect_zip(zip_path: &Path, out: &mut Vec<LoadedFont>, warnings: &mut Vec<String>) -> Result<()> {
     let file = File::open(zip_path)
         .with_context(|| format!("Failed to open zip {}", zip_path.display()))?;
@@ -213,12 +209,10 @@ pub fn collect_zip(zip_path: &Path, out: &mut Vec<LoadedFont>, warnings: &mut Ve
         }
         let raw_name = entry.name().replace('\\', "/");
 
-        // Reject path traversal (`..`, absolute paths, drive prefixes).
         if !is_safe_archive_entry(&raw_name) {
             bail!("Unsafe archive entry path rejected: {raw_name}");
         }
 
-        // Ignore macOS metadata artifacts.
         let base_name = raw_name.rsplit('/').next().unwrap_or(&raw_name);
         if raw_name.starts_with("__MACOSX/")
             || raw_name.contains("/__MACOSX/")
@@ -236,7 +230,7 @@ pub fn collect_zip(zip_path: &Path, out: &mut Vec<LoadedFont>, warnings: &mut Ve
             continue;
         }
 
-        // Enforce actual decompressed byte limit (defends against spoofed headers / zip bombs).
+        // Bound actual decompressed bytes to defend against spoofed zip headers.
         let mut buf = Vec::new();
         let cap = MAX_SINGLE_FONT_BYTES.min(MAX_TOTAL_ARCHIVE_BYTES.saturating_sub(total_read));
         entry
@@ -266,7 +260,6 @@ pub fn collect_zip(zip_path: &Path, out: &mut Vec<LoadedFont>, warnings: &mut Ve
     Ok(())
 }
 
-/// Validates that an archive entry cannot traverse outside a target directory.
 pub fn is_safe_archive_entry(entry_name: &str) -> bool {
     if entry_name.is_empty() || entry_name.starts_with('/') || entry_name.contains('\0') {
         return false;
@@ -281,48 +274,35 @@ pub fn is_safe_archive_entry(entry_name: &str) -> bool {
     true
 }
 
-/// Handles Google Fonts ZIP duality:
-/// - If a family has Variable Font(s) at the root (or anywhere outside `static/`), prefers the VF pair
-///   and marks `static/` copies as `is_preferred = false`.
-/// - Deduplicates optical-size static folders (prefers `18pt`, `24pt`, `16pt`, or unprefixed).
+/// Prefers variable fonts over static copies per slot, and deduplicates static faces.
 fn mark_google_fonts_preferences(loaded: &mut [LoadedFont]) {
-    let has_any_vf = loaded.iter().any(|l| {
-        l.metadata.is_variable
-            && !l
-                .metadata
-                .archive_entry
-                .as_deref()
-                .unwrap_or("")
-                .to_ascii_lowercase()
-                .contains("static/")
-    });
-
-    if has_any_vf {
-        for l in loaded.iter_mut() {
-            let in_static = l
-                .metadata
-                .archive_entry
-                .as_deref()
-                .unwrap_or("")
-                .to_ascii_lowercase()
-                .contains("static/");
-            if in_static && !l.metadata.is_variable {
-                l.is_preferred = false;
-            }
+    let mut slots_with_vf = std::collections::BTreeSet::new();
+    for l in loaded.iter() {
+        if l.metadata.is_variable && !is_static_archive_path(l.metadata.archive_entry.as_deref()) {
+            slots_with_vf.insert(l.metadata.recommended_slot);
         }
-        return;
     }
 
-    // For static-only archives with multiple optical sizes (e.g. `Inter_18pt-Regular.ttf`,
-    // `Inter_24pt-Regular.ttf`, `Inter_28pt-Regular.ttf`), pick the highest-priority optical size.
-    let mut best_by_key: BTreeMap<(FontSlot, u16, bool), (i32, usize)> = BTreeMap::new();
+    for l in loaded.iter_mut() {
+        if !l.metadata.is_variable && slots_with_vf.contains(&l.metadata.recommended_slot) {
+            l.is_preferred = false;
+        }
+    }
+
+    let mut best_by_key: BTreeMap<(FontSlot, String, u16, bool), (i32, usize)> = BTreeMap::new();
     for (idx, l) in loaded.iter().enumerate() {
-        if l.metadata.is_variable {
+        if l.metadata.is_variable || !l.is_preferred {
             continue;
         }
-        let score = optical_size_score(&l.metadata.source_name);
+        let ext_bonus = if l.metadata.source_name.to_ascii_lowercase().ends_with(".ttf") {
+            10
+        } else {
+            0
+        };
+        let score = optical_size_score(&l.metadata.source_name) + ext_bonus;
         let key = (
             l.metadata.recommended_slot,
+            l.metadata.family_name.to_ascii_lowercase(),
             snap_weight(l.metadata.weight_class),
             l.metadata.is_italic,
         );
@@ -346,6 +326,14 @@ fn mark_google_fonts_preferences(loaded: &mut [LoadedFont]) {
     }
 }
 
+fn is_static_archive_path(entry: Option<&str>) -> bool {
+    let Some(raw) = entry else {
+        return false;
+    };
+    let lower = raw.to_ascii_lowercase();
+    lower.contains("static/") || lower.starts_with("static/")
+}
+
 fn optical_size_score(name: &str) -> i32 {
     let lower = name.to_ascii_lowercase();
     if lower.contains("18pt") {
@@ -359,7 +347,7 @@ fn optical_size_score(name: &str) -> i32 {
     } else if lower.contains("28pt") || lower.contains("36pt") || lower.contains("72pt") {
         40
     } else {
-        110 // unprefixed regular optical size wins over arbitrary pt subsets
+        110 // Prefer unprefixed optical size.
     }
 }
 

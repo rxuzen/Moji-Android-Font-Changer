@@ -1,6 +1,5 @@
 #!/system/bin/sh
-# Moji Font Engine — Stage 2 boot-completion & SystemUI crash-loop watchdog
-# Protects against broken mount modules (e.g. Hybrid Mount) crash-looping SystemUI.
+# Stage 2 boot-completion & SystemUI crash-loop watchdog.
 
 MODDIR=${0%/*}
 STATE_DIR="/data/adb/font_engine"
@@ -67,10 +66,8 @@ trip_watchdog() {
   save_state
 }
 
-# If already disabled by Stage 1 watchdog, skip active work.
 [ -f "$MODDIR/disable" ] && exit 0
 
-# Stage A: Wait for Android boot completion (max 180s = 36 * 5s)
 i=0
 until [ "$(getprop sys.boot_completed)" = "1" ]; do
   i=$((i + 1))
@@ -96,7 +93,6 @@ append_log() {
 printf '[%s] boot_completed=1; starting SystemUI watchdog (%ss window)\n' \
   "$(date 2>/dev/null)" "$SYSUI_WINDOW_SECS" >> "$LOG_FILE"
 
-# Stage B: Monitor com.android.systemui stability against Hybrid Mount / XML crash loops
 if [ "$WATCHDOG_ENABLED" = "1" ]; then
   MAX_LOOPS=$((SYSUI_WINDOW_SECS / 3))
   [ "$MAX_LOOPS" -lt 10 ] && MAX_LOOPS=10
@@ -144,7 +140,6 @@ if [ "$WATCHDOG_ENABLED" = "1" ]; then
       exit 0
     fi
 
-    # Healthy once SystemUI holds one stable PID for 30 continuous seconds
     if [ "$STABLE_TICKS" -ge 10 ]; then
       break
     fi
@@ -152,7 +147,6 @@ if [ "$WATCHDOG_ENABLED" = "1" ]; then
   done
 fi
 
-# Boot and SystemUI verified healthy: reset counters and clear autoreboot guard
 BOOT_FAILS=0
 SYSUI_CRASHES=0
 LAST_GOOD_BOOT=$(date +%s 2>/dev/null || echo 0)
@@ -160,7 +154,6 @@ rm -f "$AUTOREBOOT_MARKER"
 save_state
 append_log "[$(date 2>/dev/null)] healthy boot recorded"
 
-# Stage C: Reversible GMS FontsProvider guard (works across AOSP, Pixel, and OneUI)
 GMS_EMOJI_FLAG="$STATE_DIR/custom_emoji.enabled"
 if [ -f "$GMS_FLAG" ] && [ "$(cat "$GMS_FLAG" 2>/dev/null)" = "1" ] && [ ! -f "$TRIPPED_FILE" ]; then
   GMS1="com.google.android.gms/com.google.android.gms.fonts.provider.FontsProvider"
