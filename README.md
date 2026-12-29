@@ -4,9 +4,7 @@
 
 # Moji
 
-### Android Font Changer
-
-Replace system fonts cleanly across Pixel, AOSP, and Samsung One UI.
+Root module for replacing Android system fonts with Rust, a Zygisk preloader, and a built-in WebUI.
 
 [![Android 12-17](https://img.shields.io/badge/Android-12--17-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=1E2436)](https://github.com/rxuzen/Moji-Android-Font-Changer/releases)
 [![Release](https://img.shields.io/github/v/release/rxuzen/Moji-Android-Font-Changer?style=for-the-badge&logo=github&logoColor=white&label=Release&color=334580&labelColor=1E2436)](https://github.com/rxuzen/Moji-Android-Font-Changer/releases)
@@ -17,65 +15,54 @@ Replace system fonts cleanly across Pixel, AOSP, and Samsung One UI.
 
 ---
 
-## About
-
-**Moji Android Font Changer** is an all-in-one root module that replaces Android system fonts using a Rust font engine, a Zygisk preloader, and a built-in **WebUI** with a **Font Explorer**.
-
-Drop `.zip`, `.ttf`, `.otf`, or `.ttc` fonts into `/sdcard/Moji`, pick them per slot in the WebUI, apply, and reboot.
-
----
-
 ## Features
 
-- **Cross-Root Support:** Works on **Magisk**, **KernelSU / KernelSU-Next**, and **APatch** for **Pixel / AOSP** and **Samsung One UI** (Android 12-17, API 29+).
-- **Smart Metadata Detection:** Multi-family ZIPs containing Sans, Serif, and Mono variants are sorted by internal font metadata so each slot gets its matching family and paired italics.
-- **Variable & Static Fonts:** Prefers variable fonts with a `wght` axis per slot over static copies and non-`wght` display variants; deduplicates static families and prefers `.ttf` over `.otf`.
-- **WebUI & Smart Font Picker:** Pick fonts for **Sans**, **Serif**, and **Mono** with live metadata, search, inline ZIP **Variable** / **Static** selection, **Weight** (`Regular`, `Medium`), One UI / Pixel options, **GMS Font Guard**, **Font Preloader**, **Boot Watchdog**, and backups.
-- **Zygisk Font Preloader:** Zero-hook preloader that loads custom fonts early before unmount.
-- **Crash-Loop Watchdog:** Fixes overlay permissions (`0755`/`0644`, `root:root`) regardless of caller `umask` and disables the module after repeated boot failures or SystemUI crash loops.
-- **GMS Font Guard:** Reversibly stops Google Play Services from resetting your custom fonts to stock.
+- **Smart Font Detection:** Reads internal metadata so multi-family ZIPs and variable or static fonts work out of the box.
+- **Built-in WebUI:** Browse with the Font Picker, switch **Weight** (`Regular` / `Medium`), and manage config backups.
+- **One-Tap Action:** Press the module's **Action** button to auto-apply fonts directly from `/sdcard/Moji`.
+- **Zygisk Preloader:** Loads custom fonts early so apps do not break when system folders are hidden.
+- **Watchdog & GMS Guard:** Auto-disables on boot loops and stops Google Play Services from resetting your fonts.
 
 ---
 
 ## Folder Layout (`/sdcard/Moji`)
 
-- **`/sdcard/Moji/Sans`** - Sans font (`.zip`, `.ttf`, `.otf`, or `.ttc`); put static fonts in `Sans/Static`
-- **`/sdcard/Moji/Serif`** - Serif font (`.zip`, `.ttf`, `.otf`, or `.ttc`); put static fonts in `Serif/Static`
-- **`/sdcard/Moji/Mono`** - Monospace font (`.zip`, `.ttf`, `.otf`, or `.ttc`); put static fonts in `Mono/Static`
-- **`/sdcard/Moji/Backup`** - Saved configuration backups (`.toml`)
+| Folder | Where it shows | Notes |
+| --- | --- | --- |
+| `Sans` | System UI, menus, and most apps | Put static fonts in `Sans/Static` |
+| `Serif` | Reading apps and websites using Serif | Put static fonts in `Serif/Static` |
+| `Mono` | Terminals, code, and fixed-width text | Put static fonts in `Mono/Static` |
+| `Backup` | Saved configs (`.toml`) | Managed in the WebUI |
 
-> You can also pick **Static** directly inside a dual variable/static ZIP from the WebUI Font Picker, or tap the module's **Action** button to auto-apply from `/sdcard/Moji`.
+> Supports `.zip`, `.ttf`, `.otf`, and `.ttc`. Optional toggles also replace the lockscreen clock (Pixel/AOSP) and One UI numbers (`sec-num`).
 
 ---
 
 ## Requirements
 
-- Rooted Android device (**Android 12-17** recommended, API 29+ minimum)
-- **Magisk**, **KernelSU / KernelSU-Next**, or **APatch**
-- On **KernelSU / APatch**, an active mount metamodule (`meta-overlayfs` or `Hybrid Mount`)
-- *(Optional)* **Zygisk** (`ZygiskNext`, `ReZygisk`, or Magisk Zygisk) for early app font preloading
+- **Android 12-17** (API 29+ minimum) with **Pixel / AOSP** or **One UI**
+- **Magisk**, **KernelSU**, or **APatch**
+- Mount metamodule (`meta-overlayfs` or `Hybrid Mount`) on KernelSU / APatch
+- **Zygisk** (`ZygiskNext`, `ReZygisk`, or Magisk Zygisk) - needed when module unmount is enabled
 
 ---
 
-## How to Install
+## Install
 
-1. **Download** the latest `Moji-v1.1.1.zip` from [Releases](https://github.com/rxuzen/Moji-Android-Font-Changer/releases).
-2. **Flash the module** in your root manager (**Modules -> Install from storage**) and **reboot**.
-3. **Add your fonts** to `/sdcard/Moji/Sans`, `/sdcard/Moji/Serif`, or `/sdcard/Moji/Mono`.
-4. **Open the WebUI** in your root manager:
-   - Fonts in `Sans`, `Serif`, and `Mono` are detected automatically, or tap a slot to browse with the **Font Explorer** (multi-family ZIPs work for all three slots).
-   - Pick **Weight** (`Regular` or `Medium`) and adjust One UI / Pixel or system options.
-   - Tap **Apply Fonts**, then **Reboot**.
+1. Download `Moji-v1.1.1.zip` from [Releases](https://github.com/rxuzen/Moji-Android-Font-Changer/releases).
+2. Flash it in your root manager (**Modules -> Install from storage**) and reboot.
+3. Put your fonts in `/sdcard/Moji` (or pick any font in the WebUI).
+4. Open the WebUI, tap **Apply**, then **Reboot**.
 
-To revert to stock fonts, open the WebUI, tap **Reset to Stock** twice, and reboot.
+To go back to stock fonts, tap **Reset to Stock** twice in the WebUI and reboot.
 
 ---
 
 ## Safe Recovery
 
-Moji automatically disables itself and restores stock state if the boot watchdog trips. If you ever need to disable modules manually:
+If you ever need to disable Moji manually:
 
-- **KernelSU / KernelSU-Next:** Press **Volume Down 3+ times** after the first boot screen ([rescue guide](https://kernelsu.org/guide/rescue-from-bootloop.html)).
+- **KernelSU:** Press **Volume Down 3+ times** after the first boot screen ([rescue guide](https://kernelsu.org/guide/rescue-from-bootloop.html)).
 - **APatch:** Follow the [APatch rescue guide](https://apatch.dev/rescue-bootloop).
 - **Magisk:** Boot into Safe Mode, or run `adb wait-for-device shell magisk --remove-modules`.
 
